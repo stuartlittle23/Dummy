@@ -1,5 +1,47 @@
-Fetching Technical Suspense GLIF - branch: 00002, date: 2026-08-31, currency: INR 
-{"@timestamp":"2026-12-01T13:07:49.9709235+05:30","level":"INFO","service":"TransactionsService","traceId":"61e3ddfd-63a2-49b9-837d-d68c59b4b266","userId":"1015699","clientIp":"10.0.19.48","apiPath":"/api/branch-position/export-technical-suspense-glif-details","class":"c.f.e.r.TechnicalSuspenseGlifRepository","message":"Fetching Technical Suspense GLIF - branch: 00002, date: 2026-08-31, currency: INR","stack_trace":""}
-2026-12-01 13:07:50.387 INFO  [http-nio-4001-exec-7] c.f.c.l.MdcLoggingFilter: API Execution Completed - Method: POST | URL: http://10.0.19.48:4001/api/branch-position/export-technical-suspense-glif-details | Status: 200 
-{"@timestamp":"2026-12-01T13:07:50.3878177+05:30","level":"INFO","service":"TransactionsService","traceId":"61e3ddfd-63a2-49b9-837d-d68c59b4b266","userId":"1015699","clientIp":"10.0.19.48","apiPath":"/api/branch-position/export-technical-suspense-glif-details","class":"c.f.c.logging.MdcLoggingFilter","message":"API Execution Completed - Method: POST | URL: http://10.0.19.48:4001/api/branch-position/export-technical-suspense-glif-details | Status: 200","stack_trace":""}
- 
+const exportTechnicalSuspenseRow = async (row, rowLevel) => {
+  if (!userDate || !effectiveBranchCode) {
+    showSnackBar("Please select a valid Branch and Report Date.", "error");
+    return;
+  }
+
+  try {
+    const rowCurrency = row?.currency || "";
+    const rowCgl = row?.cgl || "";
+    const rowBranch = row?.branchCode || effectiveBranchCode;
+    const isLevel2 = rowLevel === 2;
+    const rowDate = row?.date || row?.reconRunDate;
+
+    const payload = {
+      date:
+        isLevel2 && rowDate
+          ? alterDateFormat(rowDate)
+          : userDate.format("YYYY-MM-DD"),
+      branch: effectiveBranchCode,
+      currency: rowCurrency,
+    };
+
+    const res = await callApi(
+      "/ES/branch-position/export-technical-suspense-glif-details",
+      payload,
+      "POST",
+      "blob"
+    );
+
+    if (res) {
+      const rowGlcc = row?.glcc || `${rowBranch}${rowCurrency}${rowCgl}`;
+
+      const filename = isLevel2
+        ? `TechnicalSuspense_L2_${rowGlcc}_${rowDate || alterDateFormat(userDate)}`
+        : `TechnicalSuspense_L1_${rowGlcc}_${row?.firstErrorDate || alterDateFormat(userDate)}`;
+
+      downloadFile(new Blob([res]), "xlsx", filename, false);
+    } else {
+      throw new Error("Failed to download file!");
+    }
+  } catch (e) {
+    showSnackBar(
+      e?.message || "Unable to export Technical Suspense GLIF details.",
+      "error"
+    );
+  }
+};
