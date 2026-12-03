@@ -1,47 +1,47 @@
-const exportTechnicalSuspenseRow = async (row, rowLevel) => {
-  if (!userDate || !effectiveBranchCode) {
-    showSnackBar("Please select a valid Branch and Report Date.", "error");
-    return;
-  }
+const [downloadingKey, setDownloadingKey] = useState(null);
 
-  try {
-    const rowCurrency = row?.currency || "";
-    const rowCgl = row?.cgl || "";
-    const rowBranch = row?.branchCode || effectiveBranchCode;
-    const isLevel2 = rowLevel === 2;
-    const rowDate = row?.date || row?.reconRunDate;
-
-    const payload = {
-      date:
-        isLevel2 && rowDate
-          ? alterDateFormat(rowDate)
-          : userDate.format("YYYY-MM-DD"),
-      branch: effectiveBranchCode,
-      currency: rowCurrency,
-    };
-
-    const res = await callApi(
-      "/ES/branch-position/export-technical-suspense-glif-details",
-      payload,
-      "POST",
-      "blob"
-    );
-
-    if (res) {
-      const rowGlcc = row?.glcc || `${rowBranch}${rowCurrency}${rowCgl}`;
-
-      const filename = isLevel2
-        ? `TechnicalSuspense_L2_${rowGlcc}_${rowDate || alterDateFormat(userDate)}`
-        : `TechnicalSuspense_L1_${rowGlcc}_${row?.firstErrorDate || alterDateFormat(userDate)}`;
-
-      downloadFile(new Blob([res]), "xlsx", filename, false);
-    } else {
-      throw new Error("Failed to download file!");
+const runWithDownloadSpinner = useCallback(
+  async (key, task) => {
+    if (downloadingKey) return;
+    setDownloadingKey(key);
+    try {
+      await task();
+    } finally {
+      setDownloadingKey(null);
     }
-  } catch (e) {
-    showSnackBar(
-      e?.message || "Unable to export Technical Suspense GLIF details.",
-      "error"
-    );
-  }
-};
+  },
+  [downloadingKey]
+);
+
+
+
+
+{(() => {
+  const dialogDownloadKey =
+    dialogView === "breakup"
+      ? `dialog-${dialogType}-breakup`
+      : `dialog-${dialogType}-category`;
+  const isDialogDownloading = downloadingKey === dialogDownloadKey;
+
+  return (
+    <IconButton
+      size="small"
+      title="Download"
+      aria-label="Download"
+      disabled={Boolean(downloadingKey)}
+      onClick={() =>
+        runWithDownloadSpinner(dialogDownloadKey, () =>
+          dialogView === "breakup"
+            ? exportDetailedData()
+            : exportData(dialogType, dialogType)
+        )
+      }
+    >
+      {isDialogDownloading ? (
+        <CircularProgress size={16} color="inherit" />
+      ) : (
+        <Download fontSize="small" />
+      )}
+    </IconButton>
+  );
+})()}
