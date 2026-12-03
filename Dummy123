@@ -1,115 +1,114 @@
-          {dialogView === "category" && (() => {
-            const isCategoryDownloading = downloadingKey === "dialog-category";
-            return (
-              <IconButton
-                className={styles.dialogButton}
-                disabled={!dialogCategoryCount || Boolean(downloadingKey)}
-                onClick={() =>
-                  runWithDownloadSpinner("dialog-category", () =>
-                    exportData(dialogType, dialogType)
-                  )
-                }
-                size="small"
-                title={isCategoryDownloading ? "Downloading…" : "Download"}
-              >
-                <Box
-                  sx={{
-                    position: "relative",
-                    width: 20,
-                    height: 20,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    overflow: "hidden",
-                    "@keyframes arrowDrop": {
-                      "0%": { transform: "translateY(-6px)", opacity: 0 },
-                      "30%": { transform: "translateY(0px)", opacity: 1 },
-                      "80%": { transform: "translateY(5px)", opacity: 1 },
-                      "100%": { transform: "translateY(8px)", opacity: 0 },
-                    },
-                  }}
-                >
-                  <Download
-                    fontSize="small"
-                    sx={{
-                      animation: isCategoryDownloading
-                        ? "arrowDrop 0.9s ease-in-out infinite"
-                        : "none",
-                    }}
-                  />
-                  {isCategoryDownloading && (
-                    <Box
-                      sx={{
-                        position: "absolute",
-                        bottom: 1,
-                        width: 12,
-                        height: 2,
-                        borderRadius: 99,
-                        bgcolor: "currentColor",
-                      }}
-                    />
-                  )}
-                </Box>
-              </IconButton>
-            );
-          })()}
+function DownloadTrayIcon({ isDownloading }) {
+  return (
+    <Box
+      sx={{
+        position: "relative",
+        width: 20,
+        height: 20,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        overflow: "hidden",
+        "@keyframes arrowDrop": {
+          "0%": { transform: "translateY(-6px)", opacity: 0 },
+          "30%": { transform: "translateY(0px)", opacity: 1 },
+          "80%": { transform: "translateY(5px)", opacity: 1 },
+          "100%": { transform: "translateY(8px)", opacity: 0 },
+        },
+      }}
+    >
+      <Download
+        fontSize="small"
+        sx={{
+          animation: isDownloading
+            ? "arrowDrop 0.9s ease-in-out infinite"
+            : "none",
+        }}
+      />
+      {isDownloading && (
+        <Box
+          sx={{
+            position: "absolute",
+            bottom: 1,
+            width: 12,
+            height: 2,
+            borderRadius: 99,
+            bgcolor: "currentColor",
+          }}
+        />
+      )}
+    </Box>
+  );
+}
 
-          {dialogView === "breakup" && (() => {
-            const isBreakupDownloading = downloadingKey === "dialog-breakup";
-            const hasNoBreakupRows =
-              !Array.isArray(breakupDataRows?.content) ||
-              breakupDataRows.content.length === 0;
 
-            return (
-              <IconButton
-                className={styles.dialogButton}
-                disabled={hasNoBreakupRows || Boolean(downloadingKey)}
-                onClick={() =>
-                  runWithDownloadSpinner("dialog-breakup", exportDetailedData)
-                }
-                size="small"
-                title={
-                  isBreakupDownloading ? "Downloading breakup…" : "Download breakup"
-                }
-              >
-                <Box
-                  sx={{
-                    position: "relative",
-                    width: 20,
-                    height: 20,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    overflow: "hidden",
-                    "@keyframes arrowDrop": {
-                      "0%": { transform: "translateY(-6px)", opacity: 0 },
-                      "30%": { transform: "translateY(0px)", opacity: 1 },
-                      "80%": { transform: "translateY(5px)", opacity: 1 },
-                      "100%": { transform: "translateY(8px)", opacity: 0 },
-                    },
-                  }}
-                >
-                  <Download
-                    fontSize="small"
-                    sx={{
-                      animation: isBreakupDownloading
-                        ? "arrowDrop 0.9s ease-in-out infinite"
-                        : "none",
-                    }}
-                  />
-                  {isBreakupDownloading && (
-                    <Box
-                      sx={{
-                        position: "absolute",
-                        bottom: 1,
-                        width: 12,
-                        height: 2,
-                        borderRadius: 99,
-                        bgcolor: "currentColor",
-                      }}
-                    />
-                  )}
-                </Box>
-              </IconButton>
-            );
-          })()}
+
+
+
+{dialogView === "category" && dialogType && (
+  <DisplayTab
+    category={activeMeta.category}
+    type={dialogType}
+    level={1}
+    hideHeader
+    flat
+    data={dataRows[dialogType] || []}
+    clickHandler={fetchDetailedData}
+    downloadHandler={exportData}
+    downloadingKey={downloadingKey}
+    onDownloadRow={(row, rowLevel, rowKey) =>
+      runWithDownloadSpinner(rowKey, () =>
+        exportTechnicalSuspenseRow(row, rowLevel)
+      )
+    }
+    loading={loading === "Y" || loading === dialogType}
+    requestData={fetchIndividualDifference}
+  />
+)}
+
+{dialogView === "breakup" && (
+  <DisplayTab
+    data={breakupDataRows || []}
+    category="Difference Breakup"
+    type={breakupDataRows?.type}
+    level={2}
+    hideHeader
+    flat
+    downloadHandler={exportDetailedData}
+    downloadingKey={downloadingKey}
+    onDownloadRow={(row, rowLevel, rowKey) =>
+      runWithDownloadSpinner(rowKey, () =>
+        exportTechnicalSuspenseRow(row, rowLevel)
+      )
+    }
+  />
+)}
+
+
+
+
+// Inside the row download column's renderCell:
+const rowKey = `row-L${level}-${params.row?.id ?? params.id}`;
+const isRowDownloading = downloadingKey === rowKey;
+
+return (
+  <IconButton
+    size="small"
+    disabled={Boolean(downloadingKey)}
+    onClick={() => onDownloadRow?.(params.row, level, rowKey)}
+    title={isRowDownloading ? "Downloading…" : "Download"}
+  >
+    <DownloadTrayIcon isDownloading={isRowDownloading} />
+  </IconButton>
+);
+
+
+
+
+
+
+
+
+
+
+
