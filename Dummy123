@@ -1,1 +1,51 @@
+{dialogView === "category" && (() => {
+  const isCategoryDownloading = downloadingKey === "dialog-category";
+  return (
+    <IconButton
+      className={styles.dialogButton}
+      disabled={!dialogCategoryCount || Boolean(downloadingKey)}
+      onClick={() =>
+        runWithDownloadSpinner("dialog-category", () =>
+          exportData(dialogType, dialogType)
+        )
+      }
+      size="small"
+      title="Download"
+    >
+      {isCategoryDownloading ? (
+        <CircularProgress size={16} color="inherit" />
+      ) : (
+        <Download fontSize="small" />
+      )}
+    </IconButton>
+  );
+})()}
+
+
+
+
+{dialogView === "breakup" && (() => {
+  const isBreakupDownloading = downloadingKey === "dialog-breakup";
+  const hasNoBreakupRows =
+    !Array.isArray(breakupDataRows?.content) ||
+    breakupDataRows.content.length === 0;
+
+  return (
+    <IconButton
+      className={styles.dialogButton}
+      disabled={hasNoBreakupRows || Boolean(downloadingKey)}
+      onClick={() =>
+        runWithDownloadSpinner("dialog-breakup", exportDetailedData)
+      }
+      size="small"
+      title="Download breakup"
+    >
+      {isBreakupDownloading ? (
+        <CircularProgress size={16} color="inherit" />
+      ) : (
+        <Download fontSize="small" />
+      )}
+    </IconButton>
+  );
+})()}
 
