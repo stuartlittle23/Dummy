@@ -1,1 +1,25 @@
+const rowKey = `row-L${level}-${params.row?.__displayTabId ?? params.row?.id ?? params.id}`;
+const isRowDownloading = downloadingKey === rowKey;
+
+// Render the download button (disabled if outside the 7-day window or while downloading)
+return (
+    <IconButton
+        onClick={() => onDownloadRow?.(params.row, level, rowKey)}
+        disabled={Boolean(downloadingKey)}
+        size="small"
+        title={
+            isRowDownloading
+                ? "Downloading"
+                : isWithin7Days
+                ? "Download GLIF Details"
+                : "Download restricted to records within the last 7 days"
+        }
+    >
+        {isRowDownloading ? (
+            <CircularProgress size={16} color="inherit" />
+        ) : (
+            <Download fontSize="small" />
+        )}
+    </IconButton>
+);
 
