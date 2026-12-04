@@ -1,618 +1,711 @@
-
-.appShell {
-  display: flex;
-  align-items: stretch;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 2px 24px rgba(76, 60, 150, 0.12);
-  border: 1px solid rgba(108, 92, 231, 0.1);
-  min-height: 88vh;
-  background-color: rgba(255, 255, 255, 0.219);
-  backdrop-filter: blur(12px);
-}
-
-/* ---- Sidebar ---------------------------------------------------------- */
-
-.sidebar {
-  width: 320px;
-  flex-shrink: 0;
-  background-color: rgba(250, 249, 254, 0.521);
-  backdrop-filter: blur(10px);
-  border-right: 1px solid rgba(108, 92, 231, 0.1);
-  padding: 20px 16px;
-  display: flex;
-  flex-direction: column;
-}
-
-.sidebarBrand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 20px;
-  padding: 0 4px;
-}
-
-.sidebarBrandIconWrap {
-  position: relative;
-}
-
-.sidebarBrandIcon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background-color: #EEEDFE;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #58469F;
-}
-
-.brandSparkle {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  font-size: 13px !important;
-  color: #B8AEFB;
-}
-
-.sidebarBrandText {
-  font-size: 15px;
-  font-weight: 600;
-  color: rgba(30, 20, 60, 0.87);
-}
-
-.infoCard {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid rgba(108, 92, 231, 0.12);
-  border-radius: 10px;
-  background-color: rgba(255, 255, 255, 0.815);
-  margin-bottom: 8px;
-}
-
-.infoCardIcon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background-color: #F5F3FF;
-  color: #58469F;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.infoCardLabel {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: rgba(30, 20, 60, 0.4);
-  margin: 0 0 2px;
-}
-
-.infoCardValue {
-  font-size: 14px;
-  font-weight: 700;
-  color: rgba(30, 20, 60, 0.9);
-  line-height: 1.3;
-}
-
-.infoCardSubvalue {
-  font-size: 12px;
-  color: rgba(30, 20, 60, 0.55);
-}
-
-.dateCard {
-  padding: 10px;
-  border: 1px solid rgba(108, 92, 231, 0.10);
-  border-radius: 10px;
-  background-color: #F8F7FF;
-  margin-bottom: 16px;
-}
-
-.dateCard .infoCardLabel {
-  margin-bottom: 6px;
-  color: #58469F;
-}
-
-.dateCard .MuiOutlinedInput-notchedOutline {
-  border: none !important;
-}
-
-.dateCard .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline {
-  border: none !important;
-}
-
-.dateCard .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline {
-  border: none !important;
-}
-
-.navTabs {
-  width: 100%;
-  margin-top: -10px;
-  margin-bottom: 20px;
-  background: #f8f7ff7c;
-  border-bottom: 1px solid #ddd;
-}
-
-.navTab {
-  flex: 1;
-  max-width: none !important;
-  min-height: 56px !important;
-  color: rgba(30, 20, 60, 0.55) !important;
-  font-weight: 600;
-  text-transform: none;
-  border-radius: 0;
-  padding: 8px 12px;
-  background: transparent;
-  border-bottom: 2px solid transparent;
-  box-shadow: none !important;
-}
-
-.navTab:hover {
-  background: transparent;
-  color: #58469F !important;
-}
-
-.navTab:global(.Mui-selected) {
-  color: #58469F !important;
-  background: #ffffff73;
-  border-bottom: 2px solid #58469F;
-  font-weight: 700;
-  box-shadow: none !important;
-}
-
-.navTab:global(.Mui-disabled) {
-  opacity: 0.4;
-}
-
-.sidebarFooter {
-  margin-top: auto;
-  padding-top: 12px;
-}
-
-.sidebarIllustration {
-  position: relative;
-  width: 100%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 12px 0 4px;
-}
-
-.sparkleTopRight {
-  position: absolute;
-  top: 2px;
-  right: 28%;
-  font-size: 15px !important;
-  color: #C9BFFC;
-}
-
-.sparkleBottomLeft {
-  position: absolute;
-  bottom: 6px;
-  left: 22%;
-  font-size: 10px !important;
-  color: #C9BFFC;
-  opacity: 0.8;
-}
-
-.sparkleMidRight {
-  position: absolute;
-  top: 38%;
-  right: 14%;
-  font-size: 9px !important;
-  color: #DCD5FE;
-}
-
-/* ---- Main content ------------------------------------------------------- */
-
-.mainContent {
-  flex: 1;
-  min-width: 0;
-  padding: 24px;
-  background-color: rgba(253, 252, 255, 0.096);
-  display: flex;
-  flex-direction: column;
-}
-
-.pageHeaderRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.headerSparkle {
-  font-size: 17px !important;
-  color: #B8AEFB;
-}
-
-.pageHeaderTitle {
-  font-size: 15px;
-  font-weight: 600;
-  color: rgba(20, 14, 45, 0.9);
-  margin: 0 0 2px;
-}
-
-.pageHeaderSubtitle {
-  font-size: 13px;
-  color: rgba(30, 20, 60, 0.5);
-  margin: 0 0 22px;
-}
-
-.highlightDate {
-  font-weight: 700;
-  color: #58469F;
-}
-
-/* ---- Summary cards ----------------------------------------------------- */
-
-.summaryRow {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  align-items: stretch;
-  flex: 1;
-}
-
-.summaryCard {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 80%;
-  min-height: 315px;
-  background-color: #ffffff0a;
-  border: 1px solid rgba(108, 92, 231, 0.08);
-  border-radius: 18px;
-  padding: 18px 20px 20px;
-  overflow: hidden;
-  transition: box-shadow 0.2s ease, transform 0.15s ease, border-color 0.2s ease;
-}
-
-.summaryCard:hover {
-  box-shadow: 0 12px 32px rgba(76, 60, 150, 0.14);
-  transform: translateY(-3px);
-  border-color: rgba(108, 92, 231, 0.18);
-}
-
-
-.summaryCard::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 4px;
-  border-radius: 18px 18px 0 0;
-}
-.rolePurple::before { background: linear-gradient(90deg, #58469F, #9B8FEF); }
-.roleTeal::before   { background: linear-gradient(90deg, #58469F, #9B8FEF); }
-.roleAmber::before  { background: linear-gradient(90deg, #58469F, #9B8FEF); }
-
-.summaryCardHeader {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.summaryCardIcon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.summaryCardLabel {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: rgba(30, 20, 60, 0.85);
-  line-height: 1.25;
-}
-
-.summaryCardDescription {
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: rgba(30, 20, 60, 0.5);
-  margin-top: 10px;
-  flex-shrink: 0;
-  text-align: left;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  min-height: 32px;
-}
-
-.summaryCardCenter {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 6px;
-}
-
-.summaryCardCount {
-  font-size: 46px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
-
-.summaryCardCaption {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: rgba(30, 20, 60, 0.45);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.summaryCardActions {
-  display: flex;
-  flex-direction: row;
-  gap: 8px;
-  flex-shrink: 0;
-  margin-top: 12px;
-}
-
-.viewDetailsButton {
-  width: 100%;
-  height: 38px !important;
-  text-transform: none !important;
-  border-radius: 10px !important;
-  font-weight: 600 !important;
-  font-size: 13px !important;
-  box-shadow: 0 4px 12px rgba(108, 92, 231, 0.28) !important;
-}
-
-.downloadButtonOutlined {
-  width: 100%;
-  height: 38px !important;
-  text-transform: none !important;
-  border-radius: 10px !important;
-  font-weight: 600 !important;
-  font-size: 12px !important;
-  border-width: 1.5px !important;
-}
-
-.rolePurple .summaryCardIcon { background-color: #EEEDFE; color: #58469F; }
-
-.roleTeal .summaryCardIcon { background-color: #EEEDFE; color: #58469F; }
-
-.roleAmber .summaryCardIcon { background-color: #EEEDFE; color: #58469F; }
-
-.infoBanner {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 16px;
-  border-radius: 10px;
-  background-color: rgba(255, 255, 255, 0.158);
-  border: 1px solid rgba(108, 92, 231, 0.15);
-  margin-top: 20px;
-  backdrop-filter: blur(12px);
-}
-
-.infoBannerText {
-  font-size: 12.5px;
-  color: rgba(30, 20, 60, 0.6);
-  line-height: 1.5;
-}
-
-
-
-.glifSection {
-  width: 100%;
-  background-color: rgba(255, 255, 255, 0.493);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(108, 92, 231, 0.1);
-  border-radius: 14px;
-  padding: 18px 22px;
-  margin-bottom: 14px;
-  box-shadow: 0 1px 6px rgba(76, 60, 150, 0.05);
-}
-
-.glifSectionHeader {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-bottom: 14px;
-}
-
-.glifSectionIcon {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background-color: #F5F3FF;
-  color: #58469F;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.glifSectionTitle {
-  font-size: 14px;
-  font-weight: 700;
-  color: rgba(30, 20, 60, 0.87);
-  /* flex-grow: 1; */
-}
-
-.chipValues {
-  display: flex;
-  row-gap: 8px;
-  column-gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.filterFieldChip {
-  font-weight: 600 !important;
-}
-
-.typographyLabel {
-  font-size: 12.5px;
-  color: rgba(30, 20, 60, 0.55);
-}
-
-.clearAllLink {
-  font-size: 12px;
-  font-weight: 600;
-  color: #58469F;
-  cursor: pointer;
-  background: none;
-  border: none;
-  padding: 0;
-}
-
-.clearAllLink:hover {
-  text-decoration: underline;
-}
-
-.downloadRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 6px 4px;
-}
-
-.downloadRowText {
-  font-size: 12px;
-  color: rgba(30, 20, 60, 0.5);
-  line-height: 1.5;
-}
-
-.downloadRowButton {
-  text-transform: none !important;
-  border-radius: 8px !important;
-  font-weight: 600 !important;
-  flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(108, 92, 231, 0.25) !important;
-}
-
-/* ---- Details dialog ---------------------------------------------------- */
-
-.dialogPaper {
-  border-radius: 16px;
-  height:auto;
-  max-height: 90vh;
-  width: 90vw;
-  max-width: 1400px !important;
-  box-shadow: 0 12px 48px rgba(76, 60, 150, 0.2);
-}
-
-.dialogTitle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-weight: 600;
-  border-bottom: 1px solid rgba(108, 92, 231, 0.1);
-}
-
-.dialogTitleText {
-  font-size: 15px;
-  font-weight: 700;
-  color: rgba(30, 20, 60, 0.87);
-  flex-grow: 1;
-}
-
-.dialogButton {
-  flex-grow: 0;
-  margin: 4px;
-}
-
-/* ---- Empty-state box inside the grid ---------------------------------- */
-
-.emptyStateBox {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 32px 16px;
-  width: calc(100% - 32px);
-  margin: 8px 16px;
-  border: 1px dashed rgba(108, 92, 231, 0.25);
-  border-radius: 12px;
-  background-color: #FBFAFF;
-}
-
-.bankIllustration {
-  position: relative;
-  width: 100%;
-  height: 150px;
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  overflow: hidden;
-  transform: translateY(-50px);
-}
-
-.bankGlow {
-  width: 150px;
-  height: 150px;
-  border-radius: 50% 50% 0 0;
-  background: radial-gradient(circle, rgba(108,92,231,0.22) 0%, rgba(108,92,231,0.08) 50%, transparent 72%);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.bankIcon {
-  font-size: 62px !important;
-  color: #58469F;
-  opacity: 0.8;
-}
-
-.bankSparkle1 {
-  position: absolute;
-  top: 20px;
-  left: 22%;
-  color: #B8AEFB;
-  font-size: 16px !important;
-}
-
-.bankSparkle2 {
-  position: absolute;
-  top: 42px;
-  right: 20%;
-  color: #C9BFFC;
-  font-size: 12px !important;
-}
-
-.bankSparkle3 {
-  position: absolute;
-  top: 75px;
-  left: 30%;
-  color: #DCD5FE;
-  font-size: 9px !important;
-}
-
-.summaryCardDescription {
-  font-size: 12px;
-  line-height: 1.4;
-  color: rgba(30, 20, 60, 0.55);
-  margin-top: 10px;
-  padding: 0 4px;
-  text-align: left;
-}
-
-
-.searchResetRow {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 10px;
-  width: 100%;
-}
-
-.searchResetRow button {
-  flex:1;
-  min-height: 35px;
-}
+import React, { useEffect, useState, useCallback, useMemo } from "react";
+import {
+  Box,
+  Typography,
+  Chip,
+  Paper,
+  Tabs,
+  Tab,
+  Button,
+  IconButton,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Autocomplete,
+  TextField,
+  CircularProgress,
+} from "@mui/material";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { DatePicker } from "@mui/x-date-pickers/DatePicker";
+import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
+import dayjs from "dayjs";
+import DisplayTab from "./DisplayTab";
+import useApi from "../../hooks/useApi";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import {
+  AccountBalance,
+  Download,
+  Delete,
+  Close,
+  CalendarMonthOutlined,
+  ReceiptLongOutlined,
+  VerifiedUserOutlined,
+  CompareArrowsOutlined,
+  AdjustOutlined,
+  StorageOutlined,
+  AccountBalanceOutlined,
+  AutoAwesome,
+  FilterAltOutlined,
+  PlaylistAddCheckOutlined,
+  VisibilityOutlined,
+  SearchOutlined,
+  RestartAltOutlined,
+} from "@mui/icons-material";
+import downloadFile from "../../utils/DownloadUtils";
+import useCustomSnackbar from "../../utils/useCustomSnackbar";
+import styles from "./BranchPosition.module.css";
+import Filter from "./Filter";
+import { useSelector } from "react-redux";
+
+const alterDateFormat = (date) => {
+  if (!date) return "";
+
+  if (dayjs.isDayjs(date)) {
+    return date.format("YYYY-MM-DD");
+  }
+
+  const dateRegex = /^(0[1-9]|[12][0-9]|3[01])([-/.])(0[1-9]|1[0-2])\2(\d{4})$/;
+
+  return date.replace(dateRegex, "$4$2$3$2$1");
+};
+
+const categoryMeta = {
+  TSD: {
+    label: "Technical Suspense",
+    category: "Technical Suspense Difference",
+    description:
+      "Contra account for non-cash intra-branch transactions. Balance must always be zero. Any non-zero balance indicates unmatched legs requiring reconciliation.",
+    icon: <ReceiptLongOutlined fontSize="small" />,
+    role: "rolePurple",
+  },
+  BCD: {
+    label: "Balance Compare",
+    category: "Balance Compare Difference",
+    description:
+      "Compares bank account balances against their corresponding Fincore CGL balances. No entries should appear in Balance Compare. Any discrepancy indicates a mismatch requiring investigation.",
+    icon: <CompareArrowsOutlined fontSize="small" />,
+    role: "roleAmber",
+  },
+  CSD: {
+    label: "CGL Suspense",
+    category: "CGL Suspense Difference",
+    description:
+      "Temporary holding account for CGL entries that cannot be immediately posted or matched. Balance must always be zero. Any non-zero balance indicates unresolved entries requiring reconciliation.",
+    icon: <VerifiedUserOutlined fontSize="small" />,
+    role: "roleTeal",
+  },
+};
+
+const filterFieldColors = {
+  CURRENCY: { bg: "#E1F5EE", text: "#0F8A6C" },
+  CGL: { bg: "#EEEDFE", text: "#6C5CE7" },
+  JOURNAL_NUMBER: { bg: "#E6F1FB", text: "#1D6FB8" },
+  TRANSACTION_CODE: { bg: "#FBEAF0", text: "#C23E70" },
+  BATCH_ID: { bg: "#F1EFE8", text: "#6B6A63" },
+  ACCOUNT: { bg: "#FFF1E0", text: "#C9761A" },
+};
+
+function SummaryCard({
+  meta,
+  count,
+  isLoading,
+  isDownloading,
+  isAnyDownloading,
+  onViewDetails,
+  onDownload,
+}) {
+  const hasCount = typeof count === "number";
+  const isMatched = hasCount && count === 0;
+
+  return (
+    <Paper
+      elevation={0}
+      className={`${styles.summaryCard} ${styles[meta.role]}`}
+    >
+      <Box className={styles.summaryCardHeader}>
+        <Box className={styles.summaryCardIcon}>{meta.icon}</Box>
+        <Typography className={styles.summaryCardLabel}>
+          {meta.label}
+        </Typography>
+      </Box>
+
+      <Typography className={styles.summaryCardDescription}>
+        {meta.description}
+      </Typography>
+
+      <Box className={styles.summaryCardCenter}>
+        <Typography
+          className={styles.summaryCardCount}
+          sx={{
+            color: isMatched ? "#10A37F" : hasCount ? "#D32F2F" : "inherit",
+          }}
+        >
+          {isLoading ? "—" : hasCount ? count : "—"}
+        </Typography>
+        <Typography className={styles.summaryCardCaption}>
+          {isLoading
+            ? "Checking…"
+            : hasCount
+            ? count === 0
+              ? meta.emptyCaption || "No Differences"
+              : `${count} record${count > 1 ? "s" : ""} found`
+            : "Search to check Differences"}
+        </Typography>
+      </Box>
+
+      <Box className={styles.summaryCardActions}>
+        <Button
+          className={styles.viewDetailsButton}
+          variant="contained"
+          size="small"
+          startIcon={<VisibilityOutlined sx={{ fontSize: 16 }} />}
+          onClick={onViewDetails}
+          disabled={!hasCount || count === 0 || isAnyDownloading}
+        >
+          View Details
+        </Button>
+        <Button
+          className={styles.downloadButtonOutlined}
+          variant="contained"
+          size="small"
+          startIcon={
+            isDownloading ? (
+              <CircularProgress size={14} color="inherit" />
+            ) : (
+              <Download sx={{ fontSize: 14 }} />
+            )
+          }
+          disabled={!hasCount || count === 0 || isAnyDownloading}
+          onClick={onDownload}
+        >
+          {isDownloading ? "Downloading" : "Download"}
+        </Button>
+      </Box>
+    </Paper>
+  );
+}
+
+export default function BranchPosition() {
+  const [userDate, setUserDate] = useState(null);
+  const [etlDate, setEtlDate] = useState(null);
+  const [reportDateError, setReportDateError] = useState(null);
+  const [dataRows, setDataRows] = useState({});
+  const [breakupDataRows, setBreakupDataRows] = useState({});
+  const { callApi } = useApi();
+  const [glifDataFilter, setGlifDataFilter] = useState({});
+  const [loading, setLoading] = useState("N"); // "N","Y","BCD","TSD","CSD"
+  const showSnackBar = useCustomSnackbar();
+  const [mode, setMode] = useState("DD");
+  const user = useSelector((state) => state.auth.user);
+
+  const isBranchUser = user?.roleAccess === "B";
+
+  const [selectedBranch, setSelectedBranch] = useState(null);
+  const [branchInput, setBranchInput] = useState("");
+  const [branchOptions, setBranchOptions] = useState([]);
+  const [branchLoading, setBranchLoading] = useState(false);
+
+  const effectiveBranchCode = (selectedBranch?.code || user?.branch)
+    ?.toString()
+    .padStart(5, "0");
+  const effectiveBranchName = selectedBranch?.name || user?.branchName;
+
+  const [dialogType, setDialogType] = useState(null);
+  const [dialogView, setDialogView] = useState("category");
+  const isDialogOpen = dialogType !== null;
+  const MIN_ALLOWED_DATE = useMemo(() => dayjs("2026-03-31"), []);
+
+  const [selectedGlcc, setSelectedGlcc] = useState("");
+  const [downloadingKey, setDownloadingKey] = useState(null);
+
+  const runWithDownloadSpinner = useCallback(
+    async (key, task) => {
+      if (downloadingKey) return;
+      setDownloadingKey(key);
+      try {
+        await task();
+      } finally {
+        setDownloadingKey(null);
+      }
+    },
+    [downloadingKey]
+  );
+
+  const fetchBranchOptions = async (term) => {
+    if (isBranchUser) return;
+    if (!term || term.length < 3) {
+      setBranchOptions([]);
+      return;
+    }
+    try {
+      setBranchLoading(true);
+      let circleValue = "";
+
+      switch (user?.roleAccess) {
+        case "W":
+          circleValue = "";
+          break;
+        case "C":
+        case "B":
+          circleValue = user?.circleCode || "";
+          break;
+        default:
+          circleValue = "";
+      }
+
+      const url = `/CM/common-master/branches-code-name-only?q=${encodeURIComponent(
+        term
+      )}&circleCode=${circleValue}`;
+      const res = await callApi(url, null, "GET");
+      if (res?.data?.length > 0) {
+        setBranchOptions(res.data.map((i) => ({ code: i.code, name: i.name })));
+      } else {
+        setBranchOptions([]);
+      }
+    } catch (e) {
+      showSnackBar(e.message, "error");
+    } finally {
+      setBranchLoading(false);
+    }
+  };
+
+  async function fetchDifference() {
+    const payload = {
+      date: userDate?.format("YYYY-MM-DD"),
+      branch: effectiveBranchCode,
+      paginationModel: { page: 0, pageSize: 100 },
+    };
+    try {
+      setLoading("Y");
+      const res = await callApi(
+        "/ES/branch-position/get-difference",
+        payload,
+        "POST"
+      );
+      if (res && res.success) {
+        setDataRows(res.data);
+      } else {
+        showSnackBar(res.message, "error");
+        setDataRows({});
+      }
+      setLoading("N");
+    } catch (e) {
+      setLoading("N");
+      showSnackBar(
+        e?.response?.message ||
+          e?.message ||
+          "Something went wrong. Please try again.",
+        "error"
+      );
+    }
+  }
+
+  async function fetchIndividualDifference(type, paginationModel) {
+    const payload = {
+      date: userDate?.format("YYYY-MM-DD"),
+      branch: effectiveBranchCode,
+      differenceType: type,
+      paginationModel,
+    };
+    try {
+      setLoading(type);
+      const res = await callApi(
+        "/ES/branch-position/get-difference",
+        payload,
+        "POST"
+      );
+      if (res && res.success) {
+        setDataRows((prev) => ({
+          ...prev,
+          [type]: res.data[type] || [],
+        }));
+      } else {
+        showSnackBar(res.message, "error");
+      }
+      setLoading("N");
+    } catch (e) {
+      setLoading("N");
+      showSnackBar(
+        e?.response?.message ||
+          e?.message ||
+          "Something went wrong. Please try again.",
+        "error"
+      );
+    }
+  }
+
+  const fetchDetailedData = async (type, { cgl, currency, firstErrorDate }) => {
+    setSelectedGlcc(`${effectiveBranchCode}${currency}${cgl}`);
+
+    const payload = {
+      branch: effectiveBranchCode,
+      cgl,
+      currency,
+      startDate: alterDateFormat(firstErrorDate),
+      endDate: userDate?.format("YYYY-MM-DD"),
+      differenceType: type,
+    };
+
+    try {
+      const res = await callApi(
+        "/ES/branch-position/get-detailed-difference",
+        payload,
+        "POST"
+      );
+      if (res && res.success) {
+        setBreakupDataRows({ type, content: res.data || [] });
+        setDialogView("breakup");
+      } else {
+        showSnackBar(res.message, "error");
+      }
+    } catch (e) {
+      showSnackBar(
+        e?.response?.message ||
+          e?.message ||
+          "Something went wrong. Please try again.",
+        "error"
+      );
+    }
+  };
+
+  const exportData = async (filePref, differenceType) => {
+    const payload = {
+      branch: effectiveBranchCode,
+      date: userDate?.format("YYYY-MM-DD"),
+      differenceType,
+    };
+    try {
+      const res = await callApi(
+        "/ES/branch-position/export-difference",
+        payload,
+        "POST",
+        "blob",
+        "application/json"
+      );
+      if (res) {
+        const filename = `${filePref}_${payload.branch}_${alterDateFormat(
+          userDate
+        )}`;
+        const fileData = new Blob([res]);
+        downloadFile(fileData, "xlsx", filename, false);
+      } else {
+        throw new Error("Failed to download file!");
+      }
+    } catch (e) {
+      console.error(e);
+      const message =
+        e?.response?.data?.message ||
+        e?.data?.message ||
+        e?.message ||
+        "Export failed. Authentication failed or token is invalid.";
+      showSnackBar(message, "error");
+    }
+  };
+
+  const exportDetailedData = async () => {
+    if (!breakupDataRows?.content || breakupDataRows.content.length === 0) {
+      showSnackBar("No Rows to download!", "error");
+      return;
+    }
+    const cgl = breakupDataRows.content[0].cgl;
+    const currency = breakupDataRows.content[0].currency;
+    const branch = effectiveBranchCode;
+    const differenceType = breakupDataRows.type;
+    const firstErrorDate = breakupDataRows.content[0].firstErrorDate;
+    const payload = {
+      branch,
+      cgl,
+      currency,
+      startDate: alterDateFormat(firstErrorDate),
+      endDate: userDate?.format("YYYY-MM-DD"),
+      differenceType,
+    };
+    try {
+      const res = await callApi(
+        "/ES/branch-position/export-detailed-difference",
+        payload,
+        "POST",
+        "blob"
+      );
+      if (res) {
+        const filename = `${differenceType}_${branch}_${currency}_${cgl}_${alterDateFormat(
+          userDate
+        )}`;
+        const fileData = new Blob([res]);
+        downloadFile(fileData, "xlsx", filename, false);
+      } else {
+        throw new Error("Failed to download file!");
+      }
+    } catch (e) {
+      showSnackBar(e?.message, "error");
+    }
+  };
+
+  const exportGlifData = async () => {
+    if (!selectedBranch || !userDate) {
+      showSnackBar(
+        "Please select Branch and Report Date before downloading.",
+        "error"
+      );
+      return;
+    }
+
+    if (!glifDataFilter || Object.keys(glifDataFilter).length === 0) {
+      showSnackBar(
+        "Please select atleast one filter before downloading.",
+        "error"
+      );
+      return;
+    }
+
+    const payload = {
+      branch: effectiveBranchCode,
+      date: userDate?.format("YYYY-MM-DD"),
+      filters: [
+        {
+          field: "BRANCH_CODE",
+          operator: "EQUALS",
+          value: effectiveBranchCode,
+        },
+        { field: "TRANS_DATE", operator: "EQUALS", value: userDate },
+        ...Object.entries(glifDataFilter).map(([key, entry]) => ({
+          field: key,
+          operator: entry.operator,
+          value: entry.value,
+        })),
+      ],
+    };
+
+    try {
+      const res = await callApi(
+        "/ES/branch-position/export-glif-data",
+        payload,
+        "POST",
+        "arraybuffer"
+      );
+      if (res?.byteLength) {
+        const filename = `GLIF_Data_${effectiveBranchCode}_${userDate.format(
+          "YYYY-MM-DD"
+        )}`;
+        downloadFile(res, "excel", filename, false);
+      } else {
+        showSnackBar(
+          "Failed to download, Something went wrong Kindly try again",
+          "error"
+        );
+      }
+    } catch (error) {
+      showSnackBar(error?.message, "error");
+    }
+  };
+
+  const exportTechnicalSuspenseRow = async (row, rowLevel) => {
+    if (!userDate || !effectiveBranchCode) {
+      showSnackBar("Please select a valid Branch and Report Date.", "error");
+      return;
+    }
+
+    try {
+      const rowCurrency = row?.currency || "";
+      const rowCgl = row?.cgl || "";
+      const rowBranch = row?.branchCode || effectiveBranchCode;
+      const level2 = Boolean(row?.date);
+      const isLevel2 = rowLevel === 2;
+      const rowDate = row.date;
+
+      const payload = {
+        date: level2 ? alterDateFormat(rowDate) : userDate.format("YYYY-MM-DD"),
+        branch: effectiveBranchCode,
+        currency: rowCurrency,
+      };
+
+      const res = await callApi(
+        "/ES/branch-position/export-technical-suspense-glif-details",
+        payload,
+        "POST",
+        "blob"
+      );
+
+      if (res) {
+        const rowGlcc = row?.glcc || `${rowBranch}${rowCurrency}${rowCgl}`;
+
+        const filename = isLevel2
+          ? `TechnicalSuspense_L2_${rowGlcc}_${
+              rowDate || alterDateFormat(userDate)
+            }`
+          : `TechnicalSuspense_L1_${rowGlcc}_${
+              row?.firstErrorDate || alterDateFormat(userDate)
+            }`;
+
+        downloadFile(new Blob([res]), "xlsx", filename, false);
+      } else {
+        throw new Error("Failed to download file!");
+      }
+    } catch (e) {
+      showSnackBar(
+        e?.message || "Unable to export Technical Suspense GLIF details.",
+        "error"
+      );
+    }
+  };
+
+  const fetchData = useCallback(async () => {
+    try {
+      const res = await callApi("/ES/branch-position/user-date");
+      if (res && res.success) {
+        setUserDate(dayjs(res.data.substring(0, 10)));
+      } else {
+        showSnackBar(res.message, "error");
+      }
+    } catch (e) {
+      showSnackBar(e.message, "error");
+    }
+  }, [callApi, showSnackBar]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  useEffect(() => {
+    const fetchEtlDate = async () => {
+      try {
+        const res = await callApi("/PS/file/fincore-date", {}, "GET");
+        const etlRaw = res?.data?.userDate;
+        setEtlDate(etlRaw ? dayjs(etlRaw.split("T")[0]) : null);
+      } catch (e) {
+        showSnackBar(e.message || "Unable to fetch Fincore ETL Date", "error");
+        setEtlDate(null);
+      }
+    };
+
+    fetchEtlDate();
+  }, [callApi, showSnackBar]);
+
+  const openCategoryDialog = (type) => {
+    setDialogType(type);
+    setDialogView("category");
+  };
+
+  const closeDialog = () => {
+    if (dialogView === "breakup") {
+      setDialogView("category");
+      setBreakupDataRows({});
+      return;
+    }
+
+    setDialogType(null);
+    setDialogView("category");
+    setBreakupDataRows({});
+    setSelectedGlcc("");
+  };
+
+  const isSearchDisabled =
+    (!isBranchUser && !selectedBranch) ||
+    !effectiveBranchCode ||
+    !userDate ||
+    !!reportDateError;
+
+  const handleFilter = (filter) => {
+    if (!filter.multiValue) {
+      setGlifDataFilter((prev) => ({
+        ...prev,
+        [filter.field]: { operator: "EQUALS", value: filter.value },
+      }));
+      return;
+    }
+    if (glifDataFilter[filter.field]) {
+      if (glifDataFilter[filter.field].value.length >= 10) {
+        showSnackBar("only 10 filter values allowed!", "error");
+        return;
+      }
+      if (new Set(glifDataFilter[filter.field].value).has(filter.value)) {
+        showSnackBar("value already present in the filter!", "error");
+        return;
+      }
+      setGlifDataFilter((prev) => ({
+        ...prev,
+        [filter.field]: {
+          operator: "IN",
+          value: [...prev[filter.field].value, filter.value],
+        },
+      }));
+      return;
+    }
+    setGlifDataFilter((prev) => ({
+      ...prev,
+      [filter.field]: { operator: "IN", value: [filter.value] },
+    }));
+  };
+
+  const deleteFilter = (key) => {
+    const { [key]: _, ...rem } = glifDataFilter;
+    setGlifDataFilter(rem);
+  };
+
+  const deleteFilterValue = (key, deleteVal) => {
+    const newArray = glifDataFilter[key].value.filter(
+      (val) => val != deleteVal
+    );
+    if (newArray.length > 0) {
+      setGlifDataFilter((prev) => ({
+        ...prev,
+        [key]: { ...prev[key], value: newArray },
+      }));
+    } else {
+      deleteFilter(key);
+    }
+  };
+
+  const getFiterData = (field) => {
+    return glifDataFilter[field]?.value || [];
+  };
+
+  const getCategoryCount = (type) => {
+    const bucket = dataRows?.[type];
+    if (!bucket) return null;
+    if (typeof bucket?.page?.totalElements === "number")
+      return bucket.page.totalElements;
+    if (Array.isArray(bucket?.content)) return bucket.content.length;
+    return null;
+  };
+
+  const activeFilterCount = Object.keys(glifDataFilter).length;
+  const formattedDate = userDate ? dayjs(userDate).format("DD-MM-YYYY") : "—";
+  const activeMeta = dialogType ? categoryMeta[dialogType] : null;
+  const dialogCategoryCount = dialogType ? getCategoryCount(dialogType) : null;
+
+  const handleReset = () => {
+    if (!isBranchUser) {
+      setSelectedBranch(null);
+      setBranchInput("");
+      setBranchOptions([]);
+    }
+
+    setUserDate(null);
+    setGlifDataFilter({});
+    setReportDateError(null);
+    setDataRows({});
+    setBreakupDataRows({});
+    setSelectedGlcc("");
+  };
+
+  const renderBranchField = () => {
+    if (isBranchUser) {
+      return (
+        <TextField
+          size="small"
+          fullWidth
+          disabled
+          value={`${effectiveBranchCode} - ${effectiveBranchName}`}
+        />
+      );
+    }
+
+    return (
+      <Autocomplete
+        autoHighlight
+        size="small"
+        fullWidth
+        value={selectedBranch}
+        options={branchOptions}
+        loading={branchLoading}
+        getOptionLabel={(o) => (o ? `${o.code} - ${o.name}` : "")}
+        isOptionEqualToValue={(o, v) => o.code === v?.code}
+        inputValue={branchInput}
+        onInputChange={(e, val, reason) => {
+          setBranchInput(val);
+          if (reason === "input") fetchBranchOptions(val);
+        }}
+        onChange={(e, val) => setSelectedBranch(val)}
+        noOptionsText={
+         
