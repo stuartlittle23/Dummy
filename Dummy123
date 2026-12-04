@@ -1,1 +1,47 @@
+   <DialogContent className={styles.dialogContent}>
+          {dialogView === "category" && dialogType && (
+            <DisplayTab
+              category={activeMeta.category}
+              type={dialogType}
+              level={1}
+              hideHeader
+              flat
+              reportDate={userDate ? dayjs(userDate).format("YYYY-MM-DD") : ""}
+              data={dataRows[dialogType] || []}
+              clickHandler={fetchDetailedData}
+              downloadHandler={exportData}
+              downloadingKey={downloadingKey}
+              onDownloadRow={(row, rowLevel, rowKey) =>
+                runWithDownloadSpinner(rowKey, () =>
+                  exportTechnicalSuspenseRow(row, rowLevel)
+                )
+              }
+              loading={loading === "Y" || loading === dialogType}
+              requestData={fetchIndividualDifference}
+            />
+          )}
 
+          {dialogView === "breakup" && (
+            <DisplayTab
+              data={breakupDataRows || []}
+              category="Difference Breakup"
+              type={breakupDataRows?.type}
+              level={2}
+              hideHeader
+              flat
+              reportDate={userDate ? dayjs(userDate).format("YYYY-MM-DD") : ""}
+              glcc={selectedGlcc}
+              downloadHandler={exportDetailedData}
+              downloadingKey={downloadingKey}
+              onDownloadRow={(row, rowLevel, rowKey) =>
+                runWithDownloadSpinner(rowKey, () =>
+                  exportTechnicalSuspenseRow(row, rowLevel)
+                )
+              }
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
