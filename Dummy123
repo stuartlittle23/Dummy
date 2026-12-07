@@ -1,1 +1,77 @@
+{!isMobileOrTablet && (
+  <>
+    <Box className={styles.dateCard}>
+      <Box className={styles.fieldLabelRow}>
+        <AccountBalance sx={{ fontSize: 15, color: "#6C5CE7" }} />
+        <Typography className={styles.infoCardLabel} sx={{ margin: 0 }}>
+          Branch *
+        </Typography>
+      </Box>
+      <Box sx={{ mt: 1 }}>{renderBranchField()}</Box>
+    </Box>
+
+    <Box className={styles.dateCard}>
+      <Box className={styles.fieldLabelRow}>
+        <CalendarMonthOutlined sx={{ fontSize: 15, color: "#6C5CE7" }} />
+        <Typography className={styles.infoCardLabel} sx={{ margin: 0 }}>
+          Report Date *
+        </Typography>
+      </Box>
+      {renderDateField()}
+    </Box>
+
+    {renderActionButtons()}
+  </>
+)}
+
+
+
+
+{isMobileOrTablet && (
+  <Paper elevation={0} className={styles.mobileFilterBar}>
+    <Box className={styles.mobileBrandHeader}>
+      <Box className={styles.sidebarBrandIcon}>
+        <AccountBalanceOutlined fontSize="small" />
+      </Box>
+      <Typography className={styles.sidebarBrandText}>
+        Branch Position
+      </Typography>
+    </Box>
+
+    <Box className={styles.mobileFilterGrid}>
+      <Box className={styles.mobileFilterItem}>
+        <Box className={styles.fieldLabelRow}>
+          <AccountBalance sx={{ fontSize: 15, color: "#6C5CE7" }} />
+          <Typography
+            className={styles.infoCardLabel}
+            sx={{ margin: 0 }}
+          >
+            Branch *
+          </Typography>
+        </Box>
+        {renderBranchField()}
+      </Box>
+
+      <Box className={styles.mobileFilterItem}>
+        <Box className={styles.fieldLabelRow}>
+          <CalendarMonthOutlined
+            sx={{ fontSize: 15, color: "#6C5CE7" }}
+          />
+          <Typography
+            className={styles.infoCardLabel}
+            sx={{ margin: 0 }}
+          >
+            Report Date *
+          </Typography>
+        </Box>
+        {renderDateField()}
+      </Box>
+    </Box>
+
+    {renderActionButtons()}
+  </Paper>
+)}
+
+
+
 
