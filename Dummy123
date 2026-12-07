@@ -1,1 +1,22 @@
+/* ---- Desktop-only larger summary cards ------------------------------- */
+@media (min-width: 1025px) {
+  .summaryRow {
+    flex: 1;
+    gap: 18px;
+  }
+
+  .summaryCard {
+    min-height: 390px; /* Increase or adjust (e.g., 380px - 440px) as needed */
+    padding: 24px 24px 26px;
+  }
+
+  .summaryCardCount {
+    font-size: 54px !important;
+  }
+
+  .summaryCardDescription {
+    font-size: 13px !important;
+    line-height: 1.5;
+  }
+}
 
