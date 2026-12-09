@@ -1,7 +1,1 @@
-/* ---- Desktop-only slight card size increase -------------------------- */
-@media (min-width: 1025px) {
-  .summaryCard {
-    min-height: 325px;
-    padding: 20px 22px 22px;
-  }
-}
+
