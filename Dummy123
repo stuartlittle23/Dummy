@@ -1,11 +1,1 @@
-if (level === 2) {
-    const etl = etlDate ? new Date(etlDate) : null;
-    const rowDateStr = params.row?.reconRunDate || params.row?.date;
-    const rec = rowDateStr ? new Date(rowDateStr) : null;
-
-    if (!etl || !rec || Number.isNaN(etl) || Number.isNaN(rec)) return null;
-
-    const diffDays = (etl - rec) / (1000 * 60 * 60 * 24);
-    if (diffDays < 0 || diffDays > 7) return null;
-}
 
