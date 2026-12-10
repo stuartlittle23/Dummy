@@ -1,11 +1,11 @@
 import styled from '@emotion/styled';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
+import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
-import { Box, Chip, IconButton, Paper, Typography, CircularProgress } from '@mui/material';
+import { Box, Chip, IconButton, Paper, Typography , CircularProgress } from '@mui/material';
 import { DataGrid, GridOverlay } from '@mui/x-data-grid';
 import React, { useMemo, useState } from 'react';
-import Download from '@mui/icons-material/Download';
-import dayjs from 'dayjs';
+import Download from '@mui/icons-material/Download'
 
 const StyledDataGrid = styled(DataGrid)(() => ({
     height: '460px',
@@ -33,6 +33,7 @@ const StyledDataGrid = styled(DataGrid)(() => ({
         backgroundColor: 'rgba(108, 92, 231, 0.04)',
     },
 }));
+
 
 const rawColumns = [
     {
@@ -140,30 +141,6 @@ const rawColumns = [
     }
 ];
 
-const parseDateValue = (rawDate) => {
-    if (!rawDate) return null;
-    if (dayjs.isDayjs(rawDate)) {
-        return rawDate.isValid() ? rawDate : null;
-    }
-    const normalized = String(rawDate).replace(
-        /^(0[1-9]|[12][0-9]|3[01])([-/.])(0[1-9]|1[0-2])\2(\d{4})$/,
-        "$4-$3-$1"
-    );
-    const parsed = dayjs(normalized);
-    return parsed.isValid() ? parsed : null;
-};
-
-const isWithinLast7DaysFromEtl = (rowDateRaw, etlDateRaw) => {
-    if (!etlDateRaw || !rowDateRaw) return false;
-    const rowDate = parseDateValue(rowDateRaw);
-    const etlDate = parseDateValue(etlDateRaw);
-    if (!rowDate || !etlDate) return false;
-
-    const minAllowed = etlDate.subtract(6, "day").startOf("day");
-    const maxAllowed = etlDate.endOf("day");
-    return !rowDate.isBefore(minAllowed) && !rowDate.isAfter(maxAllowed);
-};
-
 export default function DisplayTab({
     level,
     type,
@@ -177,7 +154,6 @@ export default function DisplayTab({
     hideHeader = false,
     flat = false,
     reportDate,
-    etlDate = null,
     glcc = "",
     glifMode = false,
     downloadingKey = null,
@@ -188,8 +164,8 @@ export default function DisplayTab({
     });
 
     const rows = glifMode
-        ? (Array.isArray(data) ? data : [])
-        : (data?.content || []);
+    ? (Array.isArray(data) ? data : [])
+    : (data?.content || []);
 
     const rowsWithId = useMemo(() => {
         return rows.map((row, index) => ({
@@ -201,24 +177,25 @@ export default function DisplayTab({
     }, [rows, type]);
 
     const columns = useMemo(() => {
+
         // Technical Suspense GLIF columns
         if (glifMode) {
-            if (!rows.length) return [];
+    if (!rows.length) return [];
 
-            return Object.keys(rows[0])
-                .filter(
-                    (field) =>
-                        !["TIME", "__TIME", "CGL"].includes(field.toUpperCase())
-                )
-                .map((field) => ({
-                    field,
-                    headerName: field.replaceAll("_", " "),
-                    minWidth: 130,
-                    flex: 1,
-                    headerAlign: "center",
-                    align: "center",
-                }));
-        }
+    return Object.keys(rows[0])
+        .filter(
+            (field) =>
+                !["TIME", "__TIME", "CGL"].includes(field.toUpperCase())
+        )
+        .map((field) => ({
+            field,
+            headerName: field.replaceAll("_", " "),
+            minWidth: 130,
+            flex: 1,
+            headerAlign: "center",
+            align: "center",
+        }));
+}
 
         // Existing reconciliation columns
         if (!rows || rows.length === 0) {
@@ -254,7 +231,7 @@ export default function DisplayTab({
         if (level === 2) {
             cols = cols.filter((column) => column.field !== "glcc");
 
-            const reportDateField = fields.includes("reconRunDate")
+                const reportDateField = fields.includes("reconRunDate")
                 ? "reconRunDate"
                 : "date";
 
@@ -267,7 +244,7 @@ export default function DisplayTab({
                 disableColumnMenu: true,
                 sortable: true,
                 filterable: true,
-            });
+                });
         }
 
         if (level === 1) {
@@ -291,8 +268,7 @@ export default function DisplayTab({
                 ),
             });
         }
-
-        if ((level === 1 || level === 2) && type === "TSD") {
+            if ((level === 1 || level === 2) && type === "TSD") {
             cols.push({
                 field: "rowDownload",
                 headerName: "Download",
@@ -310,37 +286,50 @@ export default function DisplayTab({
                         return null;
                     }
 
-                    // 2. Level 2: only show download icon for dates within last 7 days from ETL date
+                                        // 2. Level 2 7-day restriction from ETL/Report date
+                    let isWithin7Days = true;
                     if (level === 2) {
-                        const rowDateValue = params.row?.reconRunDate || params.row?.date;
-                        if (!isWithinLast7DaysFromEtl(rowDateValue, etlDate)) {
-                            return null;
+                        const recordDateStr = params.row?.reconRunDate || params.row?.date;
+                        const baseDate = reportDate ? new Date(reportDate) : new Date();
+                        const recDate = recordDateStr ? new Date(recordDateStr) : null;
+                        
+                        if (recDate) {
+                            const diffTime = baseDate - recDate;
+                            const diffDays = diffTime / (1000 * 60 * 60 * 24);
+                            isWithin7Days = diffDays >= 0 && diffDays <= 7;
                         }
                     }
 
                     const rowKey = `row-L${level}-${params.row?.__displayTabId ?? params.row?.id ?? params.id}`;
-                    const isRowDownloading = downloadingKey === rowKey;
+                        const isRowDownloading = downloadingKey === rowKey;
 
-                    return (
-                        <IconButton
-                            onClick={() => onDownloadRow?.(params.row, level, rowKey)}
-                            disabled={Boolean(downloadingKey)}
-                            size="small"
-                            title={isRowDownloading ? "Downloading" : "Download GLIF Details"}
-                        >
-                            {isRowDownloading ? (
-                                <CircularProgress size={16} color="inherit" />
-                            ) : (
-                                <Download fontSize="small" />
-                            )}
-                        </IconButton>
-                    );
+                        // Render the download button (disabled if outside the 7-day window or while downloading)
+                        return (
+                            <IconButton
+                                onClick={() => onDownloadRow?.(params.row, level, rowKey)}
+                                disabled={Boolean(downloadingKey)}
+                                size="small"
+                                title={
+                                    isRowDownloading
+                                        ? "Downloading"
+                                        : isWithin7Days
+                                        ? "Download GLIF Details"
+                                        : "Download restricted to records within the last 7 days"
+                                }
+                            >
+                                {isRowDownloading ? (
+                                    <CircularProgress size={16} color="inherit" />
+                                ) : (
+                                    <Download fontSize="small" />
+                                )}
+                            </IconButton>
+                        );
                 },
             });
         }
-
         return cols;
-    }, [rows, level, type, clickHandler, glifMode, etlDate, downloadingKey, onDownloadRow]);
+
+    }, [rows, level, type, clickHandler, glifMode]);
 
     const handlePaginationModelChange = (newModel) => {
         setPaginationModel(newModel);
@@ -350,29 +339,31 @@ export default function DisplayTab({
         }
     };
 
-    const CustomNoRowsOverlay = () => (
-        <GridOverlay>
-            <Box sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 1,
-                height: '100%',
-                width: '100%'
+    
+
+const CustomNoRowsOverlay = () => (
+    <GridOverlay>
+        <Box sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 1,
+            height: '100%',
+            width: '100%'
+        }}>
+            <SearchOffOutlinedIcon
+                sx={{ fontSize: 24, color: '#6C5CE7' }}
+            />
+            <Typography sx={{
+                fontSize: 13,
+                fontWeight: 600,
+                color: 'rgba(30,20,60,0.65)'
             }}>
-                <SearchOffOutlinedIcon
-                    sx={{ fontSize: 24, color: '#6C5CE7' }}
-                />
-                <Typography sx={{
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: 'rgba(30,20,60,0.65)'
-                }}>
-                    No data found for the selected criteria
-                </Typography>
-            </Box>
-        </GridOverlay>
-    );
+                No data found for the selected criteria
+            </Typography>
+        </Box>
+    </GridOverlay>
+);
 
     const CustomNoDataOverlay = () => (
         <GridOverlay>
@@ -509,18 +500,17 @@ export default function DisplayTab({
                 disableRowSelectionOnClick
                 checkboxSelection={false}
                 slots={{
-                    noRowsOverlay:
-                        level === 2
-                            ? CustomNoDataOverlay
-                            : CustomNoRowsOverlay,
-                    noResultsOverlay:
-                        level === 2
-                            ? CustomNoDataOverlay
-                            : CustomNoRowsOverlay,
-                }}
+    noRowsOverlay:
+        level === 2
+            ? CustomNoDataOverlay
+            : CustomNoRowsOverlay,
+    noResultsOverlay:
+        level === 2
+            ? CustomNoDataOverlay
+            : CustomNoRowsOverlay,
+}}
                 loading={loading || false}
             />
         </Paper>
     );
 }
-
