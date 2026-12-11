@@ -1,506 +1,780 @@
-import styled from '@emotion/styled';
-import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
-import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
-import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
-import { Box, Chip, IconButton, Paper, Typography, CircularProgress } from '@mui/material';
-import { DataGrid, GridOverlay } from '@mui/x-data-grid';
-import React, { useMemo, useState } from 'react';
-import Download from '@mui/icons-material/Download';
+package com.fincore.process_status_service.service;
 
-const StyledDataGrid = styled(DataGrid)(() => ({
-    height: '460px',
-    border: 'none',
-    '& .MuiDataGrid-cell:focus, & .MuiDataGrid-columnHeader:focus': {
-        outline: 'none',
-    },
-    '& .MuiDataGrid-cell:focus-within, & .MuiDataGrid-columnHeader:focus-within': {
-        outline: 'none',
-    },
-    '& .MuiDataGrid-columnHeader': {
-        backgroundColor: '#FBFAFF',
-    },
-    '& .MuiDataGrid-columnHeaderTitle': {
-        fontWeight: 600,
-        color: 'rgba(30, 20, 60, 0.7)',
-    },
-    '& .MuiDataGrid-row:hover': {
-        backgroundColor: 'rgba(108, 92, 231, 0.04)',
-    },
-    '& .MuiDataGrid-row.Mui-selected': {
-        backgroundColor: 'transparent',
-    },
-    '& .MuiDataGrid-row.Mui-selected:hover': {
-        backgroundColor: 'rgba(108, 92, 231, 0.04)',
-    },
-}));
+import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import com.fincore.process_status_service.ResponseVO;
+import com.fincore.process_status_service.cache.RoleCacheService;
+import com.fincore.process_status_service.dto.*;
+import com.fincore.process_status_service.exception.AirflowIntegrationException;
+import com.fincore.process_status_service.model.*;
+import com.fincore.process_status_service.producer.CommunicationEventProducer;
+import com.fincore.process_status_service.repository.*;
+import com.fincore.process_status_service.util.Constants;
+import com.fincore.process_status_service.util.TimeUtil;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.common.errors.ResourceNotFoundException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-const rawColumns = [
-    {
-        field: "firstErrorDate",
-        headerName: "1st Error",
-        width: 120,
-        headerAlign: 'center',
-        align: 'center',
-        disableColumnMenu: true,
-        sortable: true,
-        filterable: true
-    },
-    {
-        field: "glcc",
-        headerName: "GLCC",
-        minWidth: 180,
-        flex: 1,
-        headerAlign: 'center',
-        align: 'center',
-        disableColumnMenu: true,
-        sortable: true,
-        filterable: true,
-        valueGetter: (value, row) =>
-            `${row?.branchCode || ""}${row?.currency || ""}${row?.cgl || ""}`
-    },
-    {
-        field: "balance",
-        headerName: "Amount",
-        minWidth: 130,
-        align: 'right',
-        headerAlign: 'center',
-        sortable: true,
-        filterable: true,
-        flex: 1
-    },
-    // {
-    //     field: "inrBalance",
-    //     headerName: "INR Balance",
-    //     minWidth: 130,
-    //     align: 'right',
-    //     headerAlign: 'center',
-    //     sortable: true,
-    //     filterable: true,
-    //     flex: 10
-    // },
-    {
-        field: "cbsBalance",
-        headerName: "CBS Balance",
-        minWidth: 140,
-        align: 'right',
-        headerAlign: 'center',
-        sortable: false,
-        filterable: false,
-        flex: 1
-    },
-    {
-        field: "glBalance",
-        headerName: "GL Balance",
-        minWidth: 200,
-        align: 'right',
-        headerAlign: 'center',
-        sortable: false,
-        filterable: false,
-        flex: 1
-    },
-    {
-        field: "differenceAmount",
-        headerName: "Difference Amount",
-        minWidth: 200,
-        align: 'right',
-        headerAlign: 'center',
-        sortable: false,
-        filterable: false,
-        flex: 1
-    },
-    {
-        field: "diffBwYesterday",
-        headerName: "Diff Bw Yesterday",
-        minWidth: 200,
-        align: 'right',
-        headerAlign: 'center',
-        sortable: false,
-        filterable: false,
-        flex: 1
-    },
-    {
-        field: "head",
-        headerName: "Type",
-        minWidth: 100,
-        align: 'center',
-        headerAlign: 'center',
-        sortable: true,
-        filterable: true,
-        flex: 1
-    },
-    {
-        field: "type",
-        headerName: "Head",
-        align: 'center',
-        headerAlign: 'center',
-        minWidth: 100,
-        sortable: true,
-        filterable: true,
-        flex: 1
-    }
-];
+import java.io.IOException;
+import java.io.Reader;
+import java.io.StringWriter;
+import java.sql.SQLException;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
-export default function DisplayTab({
-    level,
-    type,
-    data = {},
-    category,
-    clickHandler = () => {},
-    downloadHandler = () => {},
-    onDownloadRow = () => {},
-    requestData = () => {},
-    loading = false,
-    hideHeader = false,
-    flat = false,
-    reportDate,
-    etlDate,
-    glcc = "",
-    glifMode = false,
-    downloadingKey = null,
-}) {
-    const [paginationModel, setPaginationModel] = useState({
-        page: 0,
-        pageSize: 10,
-    });
+@Slf4j
+@RequiredArgsConstructor
+@Service("ProcessStatusService")
+public class ProcessStatusServiceImpl implements ProcessStatusService {
 
-    const rows = glifMode
-        ? (Array.isArray(data) ? data : [])
-        : (data?.content || []);
+	private final FincoreDateRepository fincoreDateRepository;
+	private final FileService fileService;
+	private final ProcessRunRepository processRunRepository;
+	private final CopyOnWriteArrayList<SseEmitter> processStatusEmitters = new CopyOnWriteArrayList<>();
+	private final ProcessRunStageRepository processRunStageRepository;
+	private final FincoreProcessRepository fincoreProcessRepository;
+	private final ControlFileMasterRepository controlFileMasterRepository;
+	private final CommunicationEventProducer communicationProducer;
+	private final ObjectMapper objMap;
+	private final RoleCacheService roleCacheService;
 
-    const rowsWithId = useMemo(() => {
-        return rows.map((row, index) => ({
-            ...row,
-            __displayTabId:
-                row?.id ||
-                `${type || "row"}-${index}-${row?.branchCode || ""}-${row?.currency || ""}-${row?.cgl || ""}-${row?.date || ""}-${row?.firstErrorDate || ""}-${row?.head || ""}-${row?.type || ""}`
-        }));
-    }, [rows, type]);
+	public ProcessRun insertProcess(ProcessRun processRun) {
+		return processRunRepository.save(processRun);
+	}
 
-    const columns = useMemo(() => {
-        // Technical Suspense GLIF columns
-        if (glifMode) {
-            if (!rows.length) return [];
+	@Transactional
+	public ProcessRun endProcess(ProcessRun processRun) {
 
-            return Object.keys(rows[0])
-                .filter(
-                    (field) =>
-                        !["TIME", "__TIME", "CGL"].includes(field.toUpperCase())
-                )
-                .map((field) => ({
-                    field,
-                    headerName: field.replaceAll("_", " "),
-                    minWidth: 130,
-                    flex: 1,
-                    headerAlign: "center",
-                    align: "center",
-                }));
-        }
+		processRun.setEndTime(TimeUtil.getCurrentTimeStamp());
 
-        // Existing reconciliation columns
-        if (!rows || rows.length === 0) {
-            return rawColumns.filter((column) =>
-                [
-                    "firstErrorDate",
-                    "glcc",
-                    "balance",
-                    "cbsBalance",
-                    "glBalance",
-                    "differenceAmount",
-                    "diffBwYesterday",
-                    "head",
-                    "type",
-                ].includes(column.field)
-            );
-        }
+		Integer processRunStageUpdated = processRunStageRepository.failAllRunningStage(processRun.getProcessRunId(),
+				"Process Failed Forcefully by user ");
+		ProcessRun newProcessRun = processRunRepository.save(processRun);
 
-        const fields = Object.keys(rows[0]);
+		return newProcessRun;
+	}
 
-        let cols = rawColumns.filter((column) => {
-            if (column.field === "glcc") {
-                return (
-                    fields.includes("branchCode") ||
-                    fields.includes("currency") ||
-                    fields.includes("cgl")
-                );
-            }
+	@Override
+	public List<ProcessRun> getRunningProcessesForDate(LocalDate etlDate) {
+		return processRunRepository.getRunningProcessesForDate(etlDate);
+	}
 
-            return fields.includes(column.field);
-        });
+	@Override
+	public List<ProcessRun> getApprovalPendingProcesses(LocalDate etlDate) {
+		return processRunRepository.findProcessRunsByStatusAndEtlDate(Constants.WAITING_FOR_APPROVAL, etlDate);
+	}
 
-        if (level === 2) {
-            cols = cols.filter((column) => column.field !== "glcc");
+	@Override
+	public Boolean checkForRunningProcess(Integer processId, LocalDate date) {
 
-            const reportDateField = fields.includes("reconRunDate")
-                ? "reconRunDate"
-                : "date";
+		List<ProcessRun> processRuns = processRunRepository.findProcessRunsByProcessIdAndStatusAndEtlDate(processId, Constants.IN_PROGRESS, date);
+		return !processRuns.isEmpty();
+	}
 
-            cols.unshift({
-                field: reportDateField,
-                headerName: "Report Date",
-                width: 120,
-                headerAlign: "center",
-                align: "center",
-                disableColumnMenu: true,
-                sortable: true,
-                filterable: true,
-            });
-        }
+	@Override
+	public ProcessRunStage getByProcessRunIdAndStageIdAndStatus(Long processRunId, String stage, Integer status) {
+		return processRunStageRepository.findProcessRunStageByProcessRunIdAndStageIdAndStatus(processRunId, stage,
+				status);
+	}
 
-        if (level === 1) {
-            cols.push({
-                field: "action",
-                headerName: "History",
-                headerAlign: "center",
-                align: "center",
-                width: 80,
-                sortable: false,
-                filterable: false,
-                disableColumnMenu: true,
-                renderCell: (params) => (
-                    <IconButton
-                        onClick={() => clickHandler(type, params.row)}
-                        size="small"
-                        title="History"
-                    >
-                        <HistoryOutlinedIcon fontSize="small" />
-                    </IconButton>
-                ),
-            });
-        }
+	@Override
+	public List<ProcessRun> getRunningProcessesList(LocalDate date, List<Integer> processIdList) {
+		return processRunRepository.getRunningProcessesList(date, processIdList);
+	}
 
-        if ((level === 1 || level === 2) && type === "TSD") {
-            cols.push({
-                field: "rowDownload",
-                headerName: "Download",
-                headerAlign: "center",
-                align: "center",
-                width: 90,
-                sortable: false,
-                filterable: false,
-                disableColumnMenu: true,
-                renderCell: (params) => {
-                    // 1. Check if head or type is 'ZERO_DIFFERENCE'
-                    const headVal = (params.row?.head || "").toUpperCase();
-                    const typeVal = (params.row?.type || "").toUpperCase();
-                    if (headVal === "ZERO_DIFFERENCE" || typeVal === "ZERO_DIFFERENCE") {
-                        return null;
-                    }
+	@Transactional
+	public ProcessRunStage upsertProcessRunStage(ProcessRunStage processRunStage) {
 
-                    // 2. Level 2 7-day restriction before ETL date
-                    if (level === 2) {
-                        const etl = etlDate ? new Date(etlDate) : null;
-                        const rowDateStr = params.row?.reconRunDate || params.row?.date;
-                        const rec = rowDateStr ? new Date(rowDateStr) : null;
+		log.info("Inserting New Stage:{}", processRunStage);
+		return processRunStageRepository.save(processRunStage);
 
-                        if (!etl || !rec || Number.isNaN(etl) || Number.isNaN(rec)) return null;
+	}
 
-                        const diffDays = (etl - rec) / (1000 * 60 * 60 * 24);
-                        if (diffDays < 0 || diffDays > 7) return null;
-                    }
+	public ProcessRunStage getProcessRunStage(Long processRunStageId) {
+		return processRunStageRepository.getByProcessRunStageId(processRunStageId);
+	}
 
-                    const rowKey = `row-L${level}-${params.row?.__displayTabId ?? params.row?.id ?? params.id}`;
-                    const isRowDownloading = downloadingKey === rowKey;
+	public ProcessRunStage getProcessRunStage(String stageId, Long processRunId) {
 
-                    return (
-                        <IconButton
-                            onClick={() => onDownloadRow?.(params.row, level, rowKey)}
-                            disabled={Boolean(downloadingKey)}
-                            size="small"
-                            title={isRowDownloading ? "Downloading" : "Download GLIF Details"}
-                        >
-                            {isRowDownloading ? (
-                                <CircularProgress size={16} color="inherit" />
-                            ) : (
-                                <Download fontSize="small" />
-                            )}
-                        </IconButton>
-                    );
-                },
-            });
-        }
+//        ProcessRunStage processRunStage = processRunStageRepository.getByStageIdAndProcessRunId(stageId, processRunId);
+//        if(processRunStage==null)
+//        {
+//            throw new ResourceNotFoundException("No Process Run Stage exists with process run id" + processRunId + " and stage id " + stageId);
+//        }
+		return processRunStageRepository.getByStageIdAndProcessRunId(stageId, processRunId);
+	}
 
-        return cols;
-    }, [rows, level, type, clickHandler, glifMode, etlDate, downloadingKey, onDownloadRow]);
+	public Integer getRunId(Integer processId, LocalDate etlDate) {
+		Integer latestRunId = processRunRepository.getRunId(processId, etlDate);
+		return (latestRunId == null) ? 1 : latestRunId;
+	}
 
-    const handlePaginationModelChange = (newModel) => {
-        setPaginationModel(newModel);
+	public Integer getNextRunId(Integer processId, LocalDate etlDate) {
+		Integer latestRunId = processRunRepository.getRunId(processId, etlDate);
+		return (latestRunId == null) ? 1 : latestRunId + 1;
+	}
 
-        if (level === 1) {
-            requestData(type, { ...newModel });
-        }
-    };
+	@Override
+	public Integer archiveProcesses(Integer processId, Long processRunId) {
+		return processRunRepository.changeProcessState(processId, processRunId, Constants.ARCHIVED);
+	}
 
-    const CustomNoRowsOverlay = () => (
-        <GridOverlay>
-            <Box sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 1,
-                height: '100%',
-                width: '100%'
-            }}>
-                <SearchOffOutlinedIcon
-                    sx={{ fontSize: 24, color: '#6C5CE7' }}
-                />
-                <Typography sx={{
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: 'rgba(30,20,60,0.65)'
-                }}>
-                    No data found for the selected criteria
-                </Typography>
-            </Box>
-        </GridOverlay>
-    );
+	@Override
+	public ProcessRun getProcessRunByProcessRunId(Long processRunId) {
+		return processRunRepository.getProcessRunByProcessRunId(processRunId);
+	}
 
-    const CustomNoDataOverlay = () => (
-        <GridOverlay>
-            <Box sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                padding: '32px 16px',
-                width: 'calc(100% - 32px)',
-                margin: '8px 16px',
-                border: '1px dashed rgba(108, 92, 231, 0.25)',
-                borderRadius: '12px',
-                backgroundColor: '#FBFAFF'
-            }}>
-                <SearchOffOutlinedIcon
-                    sx={{
-                        fontSize: 30,
-                        color: 'rgba(30, 20, 60, 0.35)'
-                    }}
-                />
-                <Typography
-                    variant="body2"
-                    sx={{
-                        fontWeight: 600,
-                        color: 'rgba(30, 20, 60, 0.75)'
-                    }}
-                >
-                    No data available
-                </Typography>
-                <Typography
-                    variant="caption"
-                    sx={{
-                        color: 'rgba(30, 20, 60, 0.5)'
-                    }}
-                >
-                    There are no records to display for this selection.
-                </Typography>
-            </Box>
-        </GridOverlay>
-    );
+	@Override
+	public ProcessRunStage getByStageIdAndProcessRunId(String stage, Long processRunId) {
+		return processRunStageRepository.getByStageIdAndProcessRunId(stage, processRunId);
+	}
 
-    return (
-        <Paper
-            elevation={0}
-            sx={flat
-                ? {
-                    border: 'none',
-                    boxShadow: 'none',
-                    margin: 0,
-                    borderRadius: 0
-                }
-                : {
-                    marginTop: '8px',
-                    marginBottom: '8px',
-                    borderRadius: '12px',
-                    overflow: 'hidden',
-                    border: '1px solid rgba(108, 92, 231, 0.1)',
-                    boxShadow: '0 1px 6px rgba(76, 60, 150, 0.06)'
-                }
-            }
-        >
-            {!hideHeader && level === 1 && (
-                <Box sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: '8px 14px',
-                    backgroundColor: '#F7F6FD',
-                    borderBottom: '1px solid rgba(108, 92, 231, 0.1)'
-                }}>
-                    <Chip
-                        label={`Report Date: ${reportDate || '—'}`}
-                        size="small"
-                        sx={{
-                            fontWeight: 700,
-                            color: "#58469f",
-                            bgcolor: "rgba(88, 70, 159, 0.1)",
-                            borderRadius: "8px"
-                        }}
-                    />
-                </Box>
-            )}
+//
+//    private Map<String, Object> getProcessData(String etlDate, Integer processId) {
+//
+//        LocalDate etlDateToUse;
+//
+//        if (StringUtils.hasLength(etlDate)) {
+//            try {
+//                etlDateToUse = LocalDate.parse(etlDate); // yyyy-MM-dd
+//            } catch (DateTimeParseException e) {
+//                throw new IllegalArgumentException(
+//                        "Invalid etlDate format. Expected yyyy-MM-dd");
+//            }
+//        } else {
 
-            {!hideHeader && level === 2 && (
-                <Box sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 1,
-                    padding: '8px 14px',
-                    backgroundColor: '#F7F6FD',
-                    borderBottom: '1px solid rgba(108, 92, 231, 0.1)'
-                }}>
-                    <Chip
-                        label={`Report Date: ${reportDate || '—'}`}
-                        size="small"
-                        sx={{
-                            fontWeight: 700,
-                            color: "#58469f",
-                            bgcolor: "rgba(88, 70, 159, 0.1)",
-                            borderRadius: "8px"
-                        }}
-                    />
+	/// / List<FincoreDate> list = fincoreDateRepository.findAll();
+	/// / if (list.isEmpty()) {
+	/// / throw new IllegalStateException("FINCORE_DATE table has no data");
+	/// / }
+	/// / etlDateToUse = list.get(0).getEtlDate().toLocalDate();
+//            etlDateToUse = fileService.getEtlDate();
+//        }
+//
+//
+//        Map<String, Object> wrapper = new LinkedHashMap<>();
+//
+//
+//        List<FincoreDate> fincoreList = fincoreDateRepository.findAll();
+//        if (!fincoreList.isEmpty()) {
+//            FincoreDate fincore = fincoreList.getFirst();
+//            Map<String, Object> fincoreJson = new LinkedHashMap<>();
+//            fincoreJson.put("usersDate",
+//                    formatDate(fincore.getUsersDate()));
+//            fincoreJson.put("etlDate",
+//                    formatDate(fincore.getEtlDate()));
+//            wrapper.put("fincoreDate", fincoreJson);
+//        } else {
+//            throw new ResourceNotFoundException("FinCore Date is Empty");
+//        }
+//        log.info("Process Id Recieved :{}", processId);
+//
+//        List<Integer> excludedStatusesList = List.of(Constants.ARCHIVED);
+//
+//        List<ProcessRunInfoProj> groupedList = processRunRepository.getProcessInfo(etlDateToUse, processId,excludedStatusesList);
+//        if (groupedList == null || groupedList.isEmpty()) {
+//            return wrapper;
+//        }
+//        Map<Long, ProcessRunInfo> map = new LinkedHashMap<>();
+//        groupedList.forEach(row -> {
+//            ProcessRunInfo process =
+//                    map.computeIfAbsent(row.getProcessRunId(), id -> {
+//                        ProcessRunInfo p = new ProcessRunInfo();
+//                        p.setProcessRunId(row.getProcessRunId());
+//                        p.setProcessId(row.getProcessId());
+//                        p.setRunId(row.getRunId());
+//                        p.setProcessType(row.getProcessType());
+//                        p.setProcessStartTime(row.getProcessStartTime());
+//                        p.setProcessEndTime(row.getProcessEndTime());
+//                        p.setTriggeredBy(row.getTriggeredBy());
+//                        p.setEtlDate(row.getEtlDate());
+//                        p.setStatus(row.getProcessStatus());
+//                        p.setExecutionRemarks(row.getProcessExecutionRemarks());
+//                        p.setAirflowRunId(row.getAirflowRunId());
+//                        p.setDagId(row.getDagId());
+//                        p.setStages(new ArrayList<ProcessRunStageInfo>());
+//                        return p;
+//                    });
+//            ProcessRunStageInfo stage = new ProcessRunStageInfo();
+//            stage.setStageId(row.getStageId());
+//            stage.setStageStatus(row.getStageStatus());
+//            stage.setStageRemarks(row.getStageRemarks());
+//            stage.setSummary(clobToString(row.getSummary()));
+//            stage.setStageTitle(row.getStageTitle());
+//            stage.setStageIcon(row.getStageIcon());
+//            stage.setStartTime(row.getStageStartTime());
+//            stage.setEndTime(row.getStageEndTime());
+//            stage.setStageSource(row.getStageSource());
+//            process.getStages().add(stage);
+//        });
+//
+//
+//        wrapper.put("initialData", List.copyOf(map.values()));
+//        return wrapper;
+//    }
 
-                    <Chip
-                        label={`GLCC: ${glcc || '—'}`}
-                        size="small"
-                        sx={{
-                            fontWeight: 700,
-                            color: "#58469f",
-                            bgcolor: "rgba(88, 70, 159, 0.1)",
-                            borderRadius: "8px"
-                        }}
-                    />
-                </Box>
-            )}
+	/**
+	 * @author v1018405 Optimised version to reduce time
+	 */
+	private Map<String, Object> getProcessData(String etlDate, Integer processId) {
 
-            <StyledDataGrid
-                rows={rowsWithId}
-                columns={columns}
-                pagination
-                paginationMode={level === 1 ? 'server' : 'client'}
-                paginationModel={paginationModel}
-                rowCount={
-                    level === 1
-                        ? (data?.page?.totalElements || 0)
-                        : rowsWithId.length
-                }
-                getRowId={(row) => row.__displayTabId}
-                pageSizeOptions={[10, 25, 50, 100]}
-                columnHeaderHeight={56}
-                onPaginationModelChange={handlePaginationModelChange}
-                hideFooter={rows.length === 0}
-                disableRowSelectionOnClick
-                checkboxSelection={false}
-                slots={{
-                    noRowsOverlay:
-                        level === 2
-                            ? CustomNoDataOverlay
-                            : CustomNoRowsOverlay,
-                    noResultsOverlay:
-                        level === 2
-                            ? CustomNoDataOverlay
-                            : CustomNoRowsOverlay,
-                }}
-                loading={loading || false}
-            />
-        </Paper>
-    );
+		// 1. Fetch dates ONCE to prevent redundant DB roundtrips
+		List<FincoreDate> fincoreList = fincoreDateRepository.findAll();
+		if (fincoreList.isEmpty()) {
+			throw new ResourceNotFoundException("FinCore Date is Empty");
+		}
+		FincoreDate fincore = fincoreList.getFirst();
+
+		LocalDate etlDateToUse;
+		if (StringUtils.hasLength(etlDate)) {
+			try {
+				etlDateToUse = LocalDate.parse(etlDate); // yyyy-MM-dd
+			} catch (DateTimeParseException e) {
+				throw new IllegalArgumentException("Invalid etlDate format. Expected yyyy-MM-dd");
+			}
+		} else {
+			// Extracted directly from our single DB fetch
+			etlDateToUse = fincore.getEtlDate().toLocalDate();
+		}
+
+		Map<String, Object> wrapper = new LinkedHashMap<>();
+		Map<String, Object> fincoreJson = new LinkedHashMap<>();
+		fincoreJson.put("usersDate", formatDate(fincore.getUsersDate()));
+		fincoreJson.put("etlDate", formatDate(fincore.getEtlDate()));
+		wrapper.put("fincoreDate", fincoreJson);
+
+		log.info("Process Id Received :{}", processId);
+
+		List<Integer> excludedStatusesList = List.of(Constants.ARCHIVED);
+
+		List<ProcessRunInfoProj> groupedList = processRunRepository.getProcessInfo(etlDateToUse, processId,
+				excludedStatusesList);
+		if (groupedList == null || groupedList.isEmpty()) {
+			wrapper.put("initialData", Collections.emptyList());
+			return wrapper;
+		}
+
+		// 2. Pre-allocate map capacity to avoid expensive resizing thresholds
+		int initialCapacity = Math.max((int) (groupedList.size() / 0.75f) + 1, 16);
+		Map<Long, ProcessRunInfo> map = new LinkedHashMap<>(initialCapacity);
+
+		// 3. Replaced slow forEach lambda with a fast, allocation-free loop
+		for (ProcessRunInfoProj row : groupedList) {
+			ProcessRunInfo process = map.computeIfAbsent(row.getProcessRunId(), id -> {
+				ProcessRunInfo p = new ProcessRunInfo();
+				p.setProcessRunId(id);
+				p.setProcessId(row.getProcessId());
+				p.setRunId(row.getRunId());
+				p.setProcessType(row.getProcessType());
+				p.setProcessStartTime(row.getProcessStartTime());
+				p.setProcessEndTime(row.getProcessEndTime());
+				p.setTriggeredBy(row.getTriggeredBy());
+				p.setEtlDate(row.getEtlDateConverted());
+				p.setStatus(row.getProcessStatus());
+				p.setExecutionRemarks(row.getProcessExecutionRemarks());
+				p.setRemarks(row.getProcessRemarks());
+				p.setAirflowRunId(row.getAirflowRunId());
+				p.setDagId(row.getDagId());
+				p.setStages(new ArrayList<>());
+				return p;
+			});
+
+			ProcessRunStageInfo stage = new ProcessRunStageInfo();
+			stage.setStageId(row.getStageId());
+			stage.setStageStatus(row.getStageStatus());
+			stage.setStageRemarks(row.getStageRemarks());
+
+			// CHANGED: Dual-Column mapping logic
+			String finalSummary;
+			if (row.getSummaryShort() != null) {
+				log.info("Inside fast route");
+				finalSummary = row.getSummaryShort(); // Fast route for <= 4000
+			} else {
+				finalSummary = clobToString(row.getSummaryClob()); // Safe stream for > 4000
+			}
+			stage.setSummary(finalSummary);
+
+			stage.setStageTitle(row.getStageTitle());
+			stage.setStageIcon(row.getStageIcon());
+			stage.setStartTime(row.getStageStartTime());
+			stage.setEndTime(row.getStageEndTime());
+			stage.setStageSource(row.getStageSource());
+
+			process.getStages().add(stage);
+		}
+
+		wrapper.put("initialData", List.copyOf(map.values()));
+		return wrapper;
+	}
+
+	/**
+	 * Converts Oracle CLOB objects to a normal Java String. FIX: Fixed critical
+	 * memory/cursor leak using try-with-resources. PERF: Utilized JVM optimized
+	 * Reader.transferTo for extreme speed improvements.
+	 */
+	private String clobToString(Object clobObj) {
+		if (clobObj == null) {
+			return null;
+		}
+
+		try {
+			if (clobObj instanceof java.sql.Clob clob) {
+				// try-with-resources automatically closes the reader, fixing Oracle DB cursor
+				// leaks
+				try (Reader reader = clob.getCharacterStream(); StringWriter writer = new StringWriter()) {
+
+					// Native IO optimization, bypasses Java heap buffering
+					reader.transferTo(writer);
+					return writer.toString();
+				}
+			}
+			return clobObj.toString();
+		} catch (SQLException | IOException e) {
+			log.error("Unable to process the Payload", e);
+			return null;
+		}
+	}
+
+//    /*
+//     * Converts Oracle CLOB objects to a normal JAva String.
+//     * Handles both java.sql.Clob and oracle.sql.Clob objects.
+//     */
+//    private String clobToString(Object clobObj) {
+//        try {
+//            StringBuilder sb = new StringBuilder();
+//            if (clobObj == null)
+//                return null;
+//            if (clobObj instanceof java.sql.Clob clob) {
+//                Reader reader = clob.getCharacterStream();
+//
+//                char[] buffer = new char[2048];
+//                int length;
+//                while ((length = reader.read(buffer)) != -1) {
+//                    sb.append(buffer, 0, length);
+//                }
+//                return sb.toString();
+//            }
+//
+//            return clobObj.toString();
+//        } catch (SQLException | IOException e) {
+//            log.error("Unable to process the Payload");
+//            return null;
+//        }
+//    }
+
+	/**
+	 * Normalize DB time values to each millis(Timestamp/Date/Long)
+	 */
+	private Long toMills(Object time) {
+		if (time == null)
+			return 0L;
+		if (time instanceof java.sql.Timestamp ts)
+			return ts.getTime();
+		if (time instanceof java.sql.Date d)
+			return d.getTime();
+		if (time instanceof Number n)
+			return n.longValue();
+		return 0L;
+	}
+
+	/**
+	 * Normalizes Db date/timestamp column values into ISO_8601 (yyyy-mm-dd) String.
+	 * Supports java.sql.Date, java.sql.Timestamp and falls back to string
+	 * conversion.
+	 *
+	 * @param date
+	 * @return null if value is null.
+	 */
+	private String formatDate(Object date) {
+		if (date == null)
+			return null;
+		if (date instanceof java.sql.Timestamp ts)
+			return ts.toLocalDateTime().toLocalDate().toString();
+		if (date instanceof java.sql.Date d)
+			return d.toLocalDate().toString();
+		return String.valueOf(date);
+	}
+
+	/**
+	 *
+	 */
+//    public void sendProcessStatusUpdates() {
+//        log.info("Sending Process Update");
+//        CompletableFuture.runAsync(() -> {
+//            Iterator<SseEmitter> emitters = processStatusEmitters.iterator();
+//            Map<String, Object> data = getProcessData(null, null);
+//            while (emitters.hasNext()) {
+//
+//                SseEmitter emitter = emitters.next();
+//                try {
+//
+//                    emitter.send(SseEmitter.event().data(data));
+////                    log.info("Sent Process Update");
+//                } catch (IOException e) {
+//                    log.warn("Client Disconnected, removing SSE emitter");
+//                    emitter.complete();
+//                    emitters.remove();
+//                }
+//            }
+//        });
+//    }
+
+	public void sendProcessStatusUpdates() {
+		log.info("Sending Process Update");
+		CompletableFuture.runAsync(() -> {
+			Iterator<SseEmitter> emitters = processStatusEmitters.iterator();
+
+			// Only generate data once per broadcast to save DB hits
+			Map<String, Object> data = null;
+			if (emitters.hasNext()) {
+				data = getProcessData(null, null);
+			}
+
+			while (emitters.hasNext()) {
+				SseEmitter emitter = emitters.next();
+				try {
+					emitter.send(SseEmitter.event().data(data));
+				} catch (IOException e) {
+					log.warn("Client Disconnected, removing SSE emitter");
+					emitter.complete();
+					emitters.remove();
+				}
+			}
+		});
+	}
+
+	/**
+	 *
+	 * @param airflowRunId
+	 * @return
+	 */
+	@Override
+	public ProcessRun getProcessRunByAirfowRunId(String airflowRunId) {
+		return processRunRepository.findProcessRunByAirflowRunId(airflowRunId);
+	}
+
+	/**
+	 *
+	 * @param etlDate
+	 * @param processId
+	 * @return
+	 */
+	@Override
+	public Map<String, Object> getCurrentData(String etlDate, Integer processId) {
+		return getProcessData(etlDate, processId);
+	}
+
+
+
+	@Override
+	public SseEmitter getProcessDataSSE() {
+		SseEmitter emitter = new SseEmitter(Long.MAX_VALUE);
+		processStatusEmitters.add(emitter);
+
+		emitter.onCompletion(() -> processStatusEmitters.remove(emitter));
+		emitter.onTimeout(() -> {
+			processStatusEmitters.remove(emitter);
+			emitter.complete();
+		});
+		emitter.onError(e -> {
+			processStatusEmitters.remove(emitter);
+			emitter.completeWithError(e);
+		});
+
+		// Send initial connection acknowledgement
+		CompletableFuture.runAsync(() -> {
+			try {
+				emitter.send(SseEmitter.event().name("connected").data("Connection established"));
+			} catch (IOException | IllegalStateException ex) {
+				log.warn("Failed to send initial SSE event: {}", ex.getMessage());
+				processStatusEmitters.remove(emitter);
+				emitter.complete();
+			}
+		});
+
+		return emitter;
+	}
+
+	@Transactional
+	public void updateControllFilemaster(String fileName, Integer value, String etl_date) {
+		try {
+			SimpleDateFormat sdf = new SimpleDateFormat("dd-MM-yy");
+			java.util.Date etlDate = sdf.parse(etl_date);
+			int updatedRows = controlFileMasterRepository.updateDataLakeCount(fileName, value, etlDate);
+			if (updatedRows > 0) {
+				// Fetch the updated entity to evaluate condition
+				ControlFileMaster fileMaster = controlFileMasterRepository.findByFileNameAndEtlDate(fileName, etlDate);
+				if (fileMaster != null) {
+					// Set status based on count comparison
+					if (fileMaster.getDataLakeCount() != null && fileMaster.getHdfsRowCount() != null
+							&& fileMaster.getDataLakeCount().equals(fileMaster.getHdfsRowCount())) {
+						fileMaster.setDatalakeStatus("YES");
+					} else {
+						fileMaster.setDatalakeStatus("NO");
+					}
+
+				}
+			}
+		} catch (ParseException e) {
+			log.error("Error in Parsing the payload");
+		}
+
+	}
+
+//    @Transactional
+//    public ApproveRejectResponseDTO approveOrRejectProcess(ApproveRejectDto approveRejectDto)
+//    {
+//        log.info("Approve Reject DTo:{}",approveRejectDto);
+//        String actionFlag = approveRejectDto.getActionFlag();
+//        if(!(actionFlag.equalsIgnoreCase(Constants.ACCEPT)) && !(actionFlag.equalsIgnoreCase(Constants.REJECT)))
+//        {
+//            throw new IllegalArgumentException("Not an Accepted Value");
+//        }
+//        ProcessRun processRun = processRunRepository.getProcessRunByProcessRunId(approveRejectDto.getProcessRunId());
+//        if(processRun==null)
+//        {
+//            throw new ResourceNotFoundException("No process found with process run id " + approveRejectDto.getProcessRunId());
+//        }
+//        if(!Objects.equals(processRun.getStatus(), Constants.WAITING_FOR_APPROVAL))
+//        {
+//            throw new ResourceNotFoundException("The Request is not in waiting for approval state");
+//        }
+//
+//
+//        ProcessRunStage processRunStage = processRunStageRepository.getByStageIdAndProcessRunId(Constants.WAITING_FOR_APPROVAL_STAGE, approveRejectDto.getProcessRunId());
+//        if(processRunStage==null)
+//        {
+//            throw new ResourceNotFoundException("No Entry found with Stage Waiting For Approval for process run id " + approveRejectDto.getProcessRunId());
+//        }
+//        processRunStage.setRemarks(approveRejectDto.getRemarks());
+//        processRunStage.setEndTime(TimeUtil.getCurrentTimeStamp());
+//        processRunStage.setStatus(Constants.SUCCESS);
+//
+//        // Triggering Report Generation Pipeline:
+//        DagRunRequestDTO dagRunRequestDTO = new DagRunRequestDTO();
+//        dagRunRequestDTO.setProcessId(Process.REPORT_GENERATION);
+//        dagRunRequestDTO.setRemarks(approveRejectDto.getRemarks());
+//        dagRunRequestDTO.setAction(Constants.START);
+//        dagRunRequestDTO.setTriggeredBy(approveRejectDto.getUserId());
+//
+//        DagRunResponseDTO dagRunResponseDTO = airflowService.triggerDagIfNoActiveRun(dagRunRequestDTO);
+//
+//        upsertProcessRunStage(processRunStage);
+//
+//        processRun.setStatus(actionFlag.equalsIgnoreCase(Constants.ACCEPT) ? Constants.APPROVED_BY_USER
+//                : (actionFlag.equalsIgnoreCase(Constants.REJECT) ? Constants.REJECTED_BY_USER : null ));
+//        processRun.setEndTime(TimeUtil.getCurrentTimeStamp());
+//        processRunRepository.save(processRun);
+//
+//        ApproveRejectResponseDTO approveRejectResponseDTO = new ApproveRejectResponseDTO();
+//        approveRejectResponseDTO.setProcessRunId(processRun.getProcessRunId());
+//        approveRejectResponseDTO.setMessage("Process" + actionFlag.toUpperCase() + "ED" );
+//        approveRejectResponseDTO.setDagRun(dagRunResponseDTO);
+//        return approveRejectResponseDTO;
+//    }
+
+	public List<FincoreProcess> getAllPipelines() {
+		return fincoreProcessRepository.findAll();
+	}
+
+	public FincoreProcess verifyDag(Integer processId) {
+		FincoreProcess fincoreProcess = fincoreProcessRepository.findByProcessId(processId);
+
+		if (fincoreProcess == null) {
+			throw new AirflowIntegrationException("No Dag Found for Process Id" + processId, HttpStatus.NOT_FOUND);
+		}
+//        if (!Objects.equals(fincoreProcess.getProcessId(), processId)) {
+//            throw new AirflowIntegrationException(
+//                    "Invalid Dag ID " + dagId + "& Process ID " + processId + "Combination",
+//                    HttpStatus.NOT_FOUND
+//            );
+//        }
+		return fincoreProcess;
+	}
+
+	public ProcessRun getDagRunInstance(String dagRunId, Integer processId) {
+		if (dagRunId == null) {
+			throw new AirflowIntegrationException("Invalid Dag Run ID " + dagRunId, HttpStatus.NOT_FOUND);
+		}
+		log.info("Trying to fetch Process Run with Dag Run ID - {} and Process Id - {}", dagRunId, processId);
+		ProcessRun processRun = getProcessRunByAirfowRunId(dagRunId);
+
+		if (processRun == null) {
+			throw new AirflowIntegrationException("Dag Run Id is not found " + dagRunId, HttpStatus.NOT_FOUND);
+		}
+
+		if (!processRun.getProcessId().equals(processId)) {
+
+			throw new AirflowIntegrationException("Dag Run Id is not associated with any process " + dagRunId,
+					HttpStatus.NOT_FOUND);
+
+		}
+		return processRun;
+	}
+
+	private AttachmentRef createAttachment(String type, String fileName, String etlDate) {
+
+		AttachmentRef attachment = new AttachmentRef();
+
+		String etlDateStr = LocalDate.parse(etlDate, DateTimeFormatter.ofPattern("dd-MM-yy"))
+				.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
+
+		String reportId = fileName + "_" + etlDateStr;
+		attachment.setAttachmentType(type);
+		attachment.setFileName(fileName);
+		attachment.setAttachmentId(reportId);
+
+		return attachment;
+	}
+
+	public static List<String> formatHeaders(List<String> headers) {
+		return headers.stream().map(header -> toTitleCase(header)).toList();
+	}
+
+	public static String toTitleCase(String text) {
+		return Arrays.stream(text.replace("_", " ").toLowerCase().split(" "))
+				.map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))
+				.collect(Collectors.joining(" "));
+	}
+
+	@Override
+	public void handleAirflowEvent(AirflowDagEvent dagEvent) {
+
+		List<String> userRoles = roleCacheService.fetchRoles();
+
+		Recipients recipients = new Recipients();
+		recipients.setRoles(userRoles);
+		String etlDate = dagEvent.getEtlDate();
+		List<AttachmentRef> attachments = List.of(
+				createAttachment(Constants.BAL_COMP_ATTACHEMENT_TYPE, Constants.BAL_COMP_FILE_NAME, etlDate),
+				createAttachment(Constants.CIBA_ATTACHEMENT_TYPE, Constants.CIBA_FILE_NAME, etlDate),
+				createAttachment(Constants.SUSPENSE_ATTACHEMENT_TYPE, Constants.SUSPENSE_FILE_NAME, etlDate));
+		Map<String, Object> payload = new HashMap<>();
+
+		List<ProcessStatusProjection> summaryList = processRunStageRepository.fetchSummary(dagEvent.getProcessRunId(),
+				dagEvent.getEtlDate());
+
+		Map<String, String> titlesMap = new HashMap<>();
+		titlesMap.put("balanceCompareTitle", "Balance Compare");
+		titlesMap.put("cibaTitle", "CIBA");
+		titlesMap.put("suspenseTitle", "Suspense");
+
+		Map<String, Map<String, Object>> summaryData = new HashMap<>();
+		Map<String, List<String>> headerData = new HashMap<>();
+
+		for (ProcessStatusProjection row : summaryList) {
+			try {
+				Map<String, Object> summary = objMap.readValue(clobToString(row.getSummary()),
+						new TypeReference<Map<String, Object>>() {
+						});
+
+				summaryData.put(row.getStageId(), summary);
+				headerData.put(row.getStageId(), formatHeaders(new ArrayList<>(summary.keySet())));
+
+			} catch (JacksonException e) {
+				throw new RuntimeException("Error parsing summary JSON", e);
+			}
+		}
+
+		payload.put("processDate", etlDate);
+		payload.put("titles", titlesMap);
+
+		payload.put("balanceCompareHeaders", headerData.get(Constants.DIFFERENCE_SUMMARY));
+		payload.put("balanceCompareRows", summaryData.get(Constants.DIFFERENCE_SUMMARY).get("summary"));
+
+		payload.put("cibaHeaders", headerData.get(Constants.CIBA_SUMMARY));
+		payload.put("cibaRows", summaryData.get(Constants.CIBA_SUMMARY).get("summary"));
+
+		payload.put("suspenseHeaders", headerData.get(Constants.SUSPENSE_SUMMARY));
+		payload.put("suspenseRows", summaryData.get(Constants.SUSPENSE_SUMMARY).get("summary"));
+
+		payload.put("startTime", null);
+		payload.put("endTime", null);
+		payload.put("timeTaken", null);
+		payload.put("STATUS", dagEvent.getStatus());
+
+		CommunicationEvent commEvent = new CommunicationEvent();
+
+		commEvent.setEventId("evt-" + UUID.randomUUID().toString());
+		commEvent.setTraceId("trc-" + UUID.randomUUID().toString());
+		commEvent.setCorrelationId("batch-" + etlDate);
+		commEvent.setProducerService(Constants.PRODUCER_SERVICE);
+		commEvent.setEventType(Constants.EVENT_TYPE);
+		commEvent.setPriority(Constants.PRIORITY);
+		commEvent.setChannels(Constants.CHANNELS);
+		commEvent.setRecipients(recipients);
+		commEvent.setTemplateId(Constants.TEMPLATE_ID);
+		commEvent.setAttachments(attachments);
+		commEvent.setPayload(payload);
+		commEvent.setPersonalized(true);
+		
+
+		// commEvent.setDeepLinks(null);
+		// commEvent.setMetaData(null);
+
+		communicationProducer.produceEvent(commEvent);
+
+	}
+	@Override
+	public void handleUnmappedCglEvent(UnmappedCglEvent unmappedCglEvent) {
+
+		List<String> userRoles = roleCacheService.fetchRoles();
+
+		UnmappedRecipients unmappedRecipients = new UnmappedRecipients();
+		unmappedRecipients.setRoles(userRoles);
+
+		String etlDate = unmappedCglEvent.getDate();
+
+		Map<String, Object> payload = new HashMap<>();
+		payload.put("processDate", etlDate);
+
+		String templateId;
+
+		if ("notempty".equalsIgnoreCase(unmappedCglEvent.getType())) {
+
+			payload.put("unmappedCgls", unmappedCglEvent.getUnmappedcgls());
+			templateId = Constants.UNMAPPED_CGL_TEMPLATE_ID;
+
+		} else if ("listempty".equalsIgnoreCase(unmappedCglEvent.getType())) {
+
+			payload.put("cgl", null);
+			templateId = Constants.UNMAPPED_CGL_EMPTY_TEMPLATE_ID;
+
+		} else {
+			log.warn("Unknown unmapped CGL event type: {}",
+					unmappedCglEvent.getType());
+			return;
+		}
+
+		CommunicationEvent commEvent = new CommunicationEvent();
+
+		commEvent.setEventId("evt-" + UUID.randomUUID());
+		commEvent.setTraceId("trc-" + UUID.randomUUID());
+		commEvent.setCorrelationId("batch-" + etlDate);
+		commEvent.setProducerService(Constants.PRODUCER_SERVICE);
+		commEvent.setEventType(Constants.EVENT_TYPE1);
+		commEvent.setPriority(Constants.PRIORITY);
+		commEvent.setChannels(Constants.CHANNELS);
+		commEvent.setUnmappedRecipients(unmappedRecipients);
+		commEvent.setTemplateId(templateId);//
+		commEvent.setPayload(payload);
+		commEvent.setPersonalized(true);
+
+		communicationProducer.produceEvent(commEvent);
+	}
 }
-
