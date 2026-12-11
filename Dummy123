@@ -1,310 +1,107 @@
-/**
-	 *
-	 * @param etlDate
-	 * @param processId
-	 * @return
-	 */
-	@Override
-	public Map<String, Object> getCurrentData(String etlDate, Integer processId) {
-		return getProcessData(etlDate, processId);
-	}
+package com.fincore.process_status_service.consumer;
 
+import com.fincore.process_status_service.dto.AirflowDagEvent;
+import com.fincore.process_status_service.dto.UnmappedCglEvent;
+import com.fincore.process_status_service.service.ProcessStatusService;
+import com.fincore.process_status_service.util.Constants;
 
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
-	@Override
-	public SseEmitter getProcessDataSSE() {
-		SseEmitter emitter = new SseEmitter(Long.MAX_VALUE);
-		processStatusEmitters.add(emitter);
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
 
-		emitter.onCompletion(() -> processStatusEmitters.remove(emitter));
-		emitter.onTimeout(() -> {
-			processStatusEmitters.remove(emitter);
-			emitter.complete();
-		});
-		emitter.onError(e -> {
-			processStatusEmitters.remove(emitter);
-			emitter.completeWithError(e);
-		});
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-		// Send initial connection acknowledgement
-		CompletableFuture.runAsync(() -> {
-			try {
-				emitter.send(SseEmitter.event().name("connected").data("Connection established"));
-			} catch (IOException | IllegalStateException ex) {
-				log.warn("Failed to send initial SSE event: {}", ex.getMessage());
-				processStatusEmitters.remove(emitter);
-				emitter.complete();
-			}
-		});
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class AirflowEventConsumer {
 
-		return emitter;
-	}
+    private final ProcessStatusService processStatusService;
 
-	@Transactional
-	public void updateControllFilemaster(String fileName, Integer value, String etl_date) {
-		try {
-			SimpleDateFormat sdf = new SimpleDateFormat("dd-MM-yy");
-			java.util.Date etlDate = sdf.parse(etl_date);
-			int updatedRows = controlFileMasterRepository.updateDataLakeCount(fileName, value, etlDate);
-			if (updatedRows > 0) {
-				// Fetch the updated entity to evaluate condition
-				ControlFileMaster fileMaster = controlFileMasterRepository.findByFileNameAndEtlDate(fileName, etlDate);
-				if (fileMaster != null) {
-					// Set status based on count comparison
-					if (fileMaster.getDataLakeCount() != null && fileMaster.getHdfsRowCount() != null
-							&& fileMaster.getDataLakeCount().equals(fileMaster.getHdfsRowCount())) {
-						fileMaster.setDatalakeStatus("YES");
-					} else {
-						fileMaster.setDatalakeStatus("NO");
-					}
+    private final ObjectMapper objectMapper;
 
-				}
-			}
-		} catch (ParseException e) {
-			log.error("Error in Parsing the payload");
-		}
+    @KafkaListener(         topics = "airflow-events",         groupId = "Airflow_ETL",         containerFactory = "stringKafkaListenerContainerFactory" )
+    public void consume(ConsumerRecord<String, String> record) {
 
-	}
+        log.info("==============================================");
+        log.info("AIRFLOW EVENT CONSUMER CALLED");
+        log.info("Topic     : {}", record.topic());
+        log.info("Key       : {}", record.key());
+        log.info("Payload   : {}", record.value());
+        log.info("==============================================");
 
-//    @Transactional
-//    public ApproveRejectResponseDTO approveOrRejectProcess(ApproveRejectDto approveRejectDto)
-//    {
-//        log.info("Approve Reject DTo:{}",approveRejectDto);
-//        String actionFlag = approveRejectDto.getActionFlag();
-//        if(!(actionFlag.equalsIgnoreCase(Constants.ACCEPT)) && !(actionFlag.equalsIgnoreCase(Constants.REJECT)))
-//        {
-//            throw new IllegalArgumentException("Not an Accepted Value");
-//        }
-//        ProcessRun processRun = processRunRepository.getProcessRunByProcessRunId(approveRejectDto.getProcessRunId());
-//        if(processRun==null)
-//        {
-//            throw new ResourceNotFoundException("No process found with process run id " + approveRejectDto.getProcessRunId());
-//        }
-//        if(!Objects.equals(processRun.getStatus(), Constants.WAITING_FOR_APPROVAL))
-//        {
-//            throw new ResourceNotFoundException("The Request is not in waiting for approval state");
-//        }
-//
-//
-//        ProcessRunStage processRunStage = processRunStageRepository.getByStageIdAndProcessRunId(Constants.WAITING_FOR_APPROVAL_STAGE, approveRejectDto.getProcessRunId());
-//        if(processRunStage==null)
-//        {
-//            throw new ResourceNotFoundException("No Entry found with Stage Waiting For Approval for process run id " + approveRejectDto.getProcessRunId());
-//        }
-//        processRunStage.setRemarks(approveRejectDto.getRemarks());
-//        processRunStage.setEndTime(TimeUtil.getCurrentTimeStamp());
-//        processRunStage.setStatus(Constants.SUCCESS);
-//
-//        // Triggering Report Generation Pipeline:
-//        DagRunRequestDTO dagRunRequestDTO = new DagRunRequestDTO();
-//        dagRunRequestDTO.setProcessId(Process.REPORT_GENERATION);
-//        dagRunRequestDTO.setRemarks(approveRejectDto.getRemarks());
-//        dagRunRequestDTO.setAction(Constants.START);
-//        dagRunRequestDTO.setTriggeredBy(approveRejectDto.getUserId());
-//
-//        DagRunResponseDTO dagRunResponseDTO = airflowService.triggerDagIfNoActiveRun(dagRunRequestDTO);
-//
-//        upsertProcessRunStage(processRunStage);
-//
-//        processRun.setStatus(actionFlag.equalsIgnoreCase(Constants.ACCEPT) ? Constants.APPROVED_BY_USER
-//                : (actionFlag.equalsIgnoreCase(Constants.REJECT) ? Constants.REJECTED_BY_USER : null ));
-//        processRun.setEndTime(TimeUtil.getCurrentTimeStamp());
-//        processRunRepository.save(processRun);
-//
-//        ApproveRejectResponseDTO approveRejectResponseDTO = new ApproveRejectResponseDTO();
-//        approveRejectResponseDTO.setProcessRunId(processRun.getProcessRunId());
-//        approveRejectResponseDTO.setMessage("Process" + actionFlag.toUpperCase() + "ED" );
-//        approveRejectResponseDTO.setDagRun(dagRunResponseDTO);
-//        return approveRejectResponseDTO;
-//    }
+        try {
 
-	public List<FincoreProcess> getAllPipelines() {
-		return fincoreProcessRepository.findAll();
-	}
+            String payload = record.value();
 
-	public FincoreProcess verifyDag(Integer processId) {
-		FincoreProcess fincoreProcess = fincoreProcessRepository.findByProcessId(processId);
+            JsonNode event = objectMapper.readTree(payload);
 
-		if (fincoreProcess == null) {
-			throw new AirflowIntegrationException("No Dag Found for Process Id" + processId, HttpStatus.NOT_FOUND);
-		}
-//        if (!Objects.equals(fincoreProcess.getProcessId(), processId)) {
-//            throw new AirflowIntegrationException(
-//                    "Invalid Dag ID " + dagId + "& Process ID " + processId + "Combination",
-//                    HttpStatus.NOT_FOUND
-//            );
-//        }
-		return fincoreProcess;
-	}
+            log.info("JSON successfully parsed: {}", event);
 
-	public ProcessRun getDagRunInstance(String dagRunId, Integer processId) {
-		if (dagRunId == null) {
-			throw new AirflowIntegrationException("Invalid Dag Run ID " + dagRunId, HttpStatus.NOT_FOUND);
-		}
-		log.info("Trying to fetch Process Run with Dag Run ID - {} and Process Id - {}", dagRunId, processId);
-		ProcessRun processRun = getProcessRunByAirfowRunId(dagRunId);
+            String key = record.key();
 
-		if (processRun == null) {
-			throw new AirflowIntegrationException("Dag Run Id is not found " + dagRunId, HttpStatus.NOT_FOUND);
-		}
+            /*
+             * UNMAPPED CGL EVENT
+             */
+            if ("unmapped_cgl".equals(key)) {
 
-		if (!processRun.getProcessId().equals(processId)) {
+                log.info("UNMAPPED CGL EVENT RECEIVED");
 
-			throw new AirflowIntegrationException("Dag Run Id is not associated with any process " + dagRunId,
-					HttpStatus.NOT_FOUND);
+                UnmappedCglEvent unmappedCglEvent = objectMapper.treeToValue(
+                        event,
+                        UnmappedCglEvent.class);
 
-		}
-		return processRun;
-	}
+                processStatusService.handleUnmappedCglEvent(
+                        unmappedCglEvent);
 
-	private AttachmentRef createAttachment(String type, String fileName, String etlDate) {
+                log.info(
+                        "UNMAPPED CGL EVENT PROCESSED SUCCESSFULLY");
 
-		AttachmentRef attachment = new AttachmentRef();
+            }
 
-		String etlDateStr = LocalDate.parse(etlDate, DateTimeFormatter.ofPattern("dd-MM-yy"))
-				.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
+            /*
+             * EOD / AIRFLOW EVENT
+             */
+            else {
 
-		String reportId = fileName + "_" + etlDateStr;
-		attachment.setAttachmentType(type);
-		attachment.setFileName(fileName);
-		attachment.setAttachmentId(reportId);
+                log.info("AIRFLOW / EOD EVENT RECEIVED");
 
-		return attachment;
-	}
+                AirflowDagEvent dagEvent = objectMapper.treeToValue(
+                        event,
+                        AirflowDagEvent.class);
 
-	public static List<String> formatHeaders(List<String> headers) {
-		return headers.stream().map(header -> toTitleCase(header)).toList();
-	}
+                if (String.valueOf(Constants.WAITING_FOR_APPROVAL)
+                        .equals(dagEvent.getStatus())) {
 
-	public static String toTitleCase(String text) {
-		return Arrays.stream(text.replace("_", " ").toLowerCase().split(" "))
-				.map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))
-				.collect(Collectors.joining(" "));
-	}
+                    processStatusService.handleAirflowEvent(
+                            dagEvent);
 
-	@Override
-	public void handleAirflowEvent(AirflowDagEvent dagEvent) {
+                    log.info(
+                            "EOD EVENT completed successfully");
+                }
 
-		List<String> userRoles = roleCacheService.fetchRoles();
+                processStatusService.sendProcessStatusUpdates();
 
-		Recipients recipients = new Recipients();
-		recipients.setRoles(userRoles);
-		String etlDate = dagEvent.getEtlDate();
-		List<AttachmentRef> attachments = List.of(
-				createAttachment(Constants.BAL_COMP_ATTACHEMENT_TYPE, Constants.BAL_COMP_FILE_NAME, etlDate),
-				createAttachment(Constants.CIBA_ATTACHEMENT_TYPE, Constants.CIBA_FILE_NAME, etlDate),
-				createAttachment(Constants.SUSPENSE_ATTACHEMENT_TYPE, Constants.SUSPENSE_FILE_NAME, etlDate));
-		Map<String, Object> payload = new HashMap<>();
+                log.info(
+                        "sendProcessStatusUpdates() completed");
+            }
 
-		List<ProcessStatusProjection> summaryList = processRunStageRepository.fetchSummary(dagEvent.getProcessRunId(),
-				dagEvent.getEtlDate());
+        } catch (Exception e) {
 
-		Map<String, String> titlesMap = new HashMap<>();
-		titlesMap.put("balanceCompareTitle", "Balance Compare");
-		titlesMap.put("cibaTitle", "CIBA");
-		titlesMap.put("suspenseTitle", "Suspense");
+            log.error(
+                    "ERROR PROCESSING AIRFLOW EVENT - topic={}, partition={}, offset={}, key={}, payload={}",
+                    record.topic(),
+                    record.partition(),
+                    record.offset(),
+                    record.key(),
+                    record.value(),
+                    e);
 
-		Map<String, Map<String, Object>> summaryData = new HashMap<>();
-		Map<String, List<String>> headerData = new HashMap<>();
-
-		for (ProcessStatusProjection row : summaryList) {
-			try {
-				Map<String, Object> summary = objMap.readValue(clobToString(row.getSummary()),
-						new TypeReference<Map<String, Object>>() {
-						});
-
-				summaryData.put(row.getStageId(), summary);
-				headerData.put(row.getStageId(), formatHeaders(new ArrayList<>(summary.keySet())));
-
-			} catch (JacksonException e) {
-				throw new RuntimeException("Error parsing summary JSON", e);
-			}
-		}
-
-		payload.put("processDate", etlDate);
-		payload.put("titles", titlesMap);
-
-		payload.put("balanceCompareHeaders", headerData.get(Constants.DIFFERENCE_SUMMARY));
-		payload.put("balanceCompareRows", summaryData.get(Constants.DIFFERENCE_SUMMARY).get("summary"));
-
-		payload.put("cibaHeaders", headerData.get(Constants.CIBA_SUMMARY));
-		payload.put("cibaRows", summaryData.get(Constants.CIBA_SUMMARY).get("summary"));
-
-		payload.put("suspenseHeaders", headerData.get(Constants.SUSPENSE_SUMMARY));
-		payload.put("suspenseRows", summaryData.get(Constants.SUSPENSE_SUMMARY).get("summary"));
-
-		payload.put("startTime", null);
-		payload.put("endTime", null);
-		payload.put("timeTaken", null);
-		payload.put("STATUS", dagEvent.getStatus());
-
-		CommunicationEvent commEvent = new CommunicationEvent();
-
-		commEvent.setEventId("evt-" + UUID.randomUUID().toString());
-		commEvent.setTraceId("trc-" + UUID.randomUUID().toString());
-		commEvent.setCorrelationId("batch-" + etlDate);
-		commEvent.setProducerService(Constants.PRODUCER_SERVICE);
-		commEvent.setEventType(Constants.EVENT_TYPE);
-		commEvent.setPriority(Constants.PRIORITY);
-		commEvent.setChannels(Constants.CHANNELS);
-		commEvent.setRecipients(recipients);
-		commEvent.setTemplateId(Constants.TEMPLATE_ID);
-		commEvent.setAttachments(attachments);
-		commEvent.setPayload(payload);
-		commEvent.setPersonalized(true);
-		
-
-		// commEvent.setDeepLinks(null);
-		// commEvent.setMetaData(null);
-
-		communicationProducer.produceEvent(commEvent);
-
-	}
-	@Override
-	public void handleUnmappedCglEvent(UnmappedCglEvent unmappedCglEvent) {
-
-		List<String> userRoles = roleCacheService.fetchRoles();
-
-		UnmappedRecipients unmappedRecipients = new UnmappedRecipients();
-		unmappedRecipients.setRoles(userRoles);
-
-		String etlDate = unmappedCglEvent.getDate();
-
-		Map<String, Object> payload = new HashMap<>();
-		payload.put("processDate", etlDate);
-
-		String templateId;
-
-		if ("notempty".equalsIgnoreCase(unmappedCglEvent.getType())) {
-
-			payload.put("unmappedCgls", unmappedCglEvent.getUnmappedcgls());
-			templateId = Constants.UNMAPPED_CGL_TEMPLATE_ID;
-
-		} else if ("listempty".equalsIgnoreCase(unmappedCglEvent.getType())) {
-
-			payload.put("cgl", null);
-			templateId = Constants.UNMAPPED_CGL_EMPTY_TEMPLATE_ID;
-
-		} else {
-			log.warn("Unknown unmapped CGL event type: {}",
-					unmappedCglEvent.getType());
-			return;
-		}
-
-		CommunicationEvent commEvent = new CommunicationEvent();
-
-		commEvent.setEventId("evt-" + UUID.randomUUID());
-		commEvent.setTraceId("trc-" + UUID.randomUUID());
-		commEvent.setCorrelationId("batch-" + etlDate);
-		commEvent.setProducerService(Constants.PRODUCER_SERVICE);
-		commEvent.setEventType(Constants.EVENT_TYPE1);
-		commEvent.setPriority(Constants.PRIORITY);
-		commEvent.setChannels(Constants.CHANNELS);
-		commEvent.setUnmappedRecipients(unmappedRecipients);
-		commEvent.setTemplateId(templateId);//
-		commEvent.setPayload(payload);
-		commEvent.setPersonalized(true);
-
-		communicationProducer.produceEvent(commEvent);
-	}
+            throw e;
+        }
+    }
 }
