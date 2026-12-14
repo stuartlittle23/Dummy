@@ -1,114 +1,322 @@
+package com.fincore.CommunicationService.consumer;
 
-	private AttachmentRef createAttachment(String type, String fileName, String etlDate, Object runId) {
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fincore.CommunicationService.dto.GenericCommunicationEvent;
+import com.fincore.CommunicationService.exception.CommunicationExceptions;
+import com.fincore.CommunicationService.exception.CommunicationExceptions.InvalidPayloadException;
+import com.fincore.CommunicationService.exception.CommunicationExceptions.VendorDeliveryException;
+import com.fincore.CommunicationService.orchestrator.CommunicationOrchestrator;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.kafka.annotation.*;
+import org.springframework.kafka.retrytopic.TopicSuffixingStrategy;
+import org.springframework.kafka.support.Acknowledgment;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
-		AttachmentRef attachment = new AttachmentRef();
+/**
+ * <p>
+ * Non-blocking Kafka Consumer responsible for processing all Generic
+ * Communication Events.
+ * </p>
+ *
+ * <p>
+ * This consumer handles only the Kafka infrastructure concerns.
+ * Business logic is delegated to {@link CommunicationOrchestrator}.
+ * </p>
+ *
+ * <p>
+ * Responsibilities:
+ * </p>
+ * <ol>
+ * <li>Consume Generic Communication Event.</li>
+ * <li>Deserialize incoming JSON.</li>
+ * <li>Validate mandatory fields.</li>
+ * <li>Delegate processing to CommunicationOrchestrator.</li>
+ * <li>Manually acknowledge Kafka offset.</li>
+ * </ol>
+ *
+ * <p>
+ * Retry Architecture:
+ * </p>
+ * <ul>
+ * <li>4 Attempts (1 Initial + 3 Retries).</li>
+ * <li>Exponential Backoff (2s → 4s → 8s).</li>
+ * <li>Vendor failures are retried.</li>
+ * <li>Invalid payloads are sent directly to DLQ.</li>
+ * </ul>
+ *
+ * <p>
+ * This consumer intentionally contains no recipient resolution,
+ * attachment handling, template processing or vendor specific logic.
+ * Those responsibilities belong to the CommunicationOrchestrator.
+ * </p>
+ *
+ * @author Jailabdin [V1023042]
+ * @since 2026-07
+ */
+@Slf4j
+@Component
+@EnableKafka
+@RequiredArgsConstructor
+public class GenericCommunicationConsumer {
 
-		String etlDateStr = LocalDate.parse(etlDate, DateTimeFormatter.ofPattern("dd-MM-yy"))
-				.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
+    private final ObjectMapper mapper;
+    private final CommunicationOrchestrator communicationOrchestrator;
 
-		String reportId = fileName + "_" + etlDateStr;
-		attachment.setAttachmentType(type);
-		attachment.setFileName(fileName);
-		attachment.setAttachmentId(reportId);
+    /**
+     * <p>
+     * Consumes Generic Communication Events from Kafka.
+     * </p>
+     *
+     * <p>
+     * Processing Flow:
+     * </p>
+     *
+     * <pre>
+     * Kafka
+     *   │
+     * Deserialize JSON
+     *   │
+     * Validate Event
+     *   │
+     * Communication Orchestrator
+     *   │
+     * Manual ACK
+     * </pre>
+     *
+     * @param message        Raw Kafka Message
+     * @param acknowledgment Kafka Acknowledgment
+     * @throws InvalidPayloadException if the message structure is invalid (triggers
+     *                                 DLQ).
+     * @throws VendorDeliveryException if the external vendor API fails (triggers
+     *                                 retry).
+     * @throws JsonProcessingException if JSON cannot be parsed.
+     */
+    @RetryableTopic(
+            attempts = "4",
+            backOff = @BackOff(delay = 2000, multiplier = 2.0),
+            topicSuffixingStrategy = TopicSuffixingStrategy.SUFFIX_WITH_INDEX_VALUE,
+            dltTopicSuffix = "-dlq",
+            traversingCauses = "true",
+            exclude = {InvalidPayloadException.class,
+                    CommunicationExceptions.AttachmentDownloadException.class,
+                    CommunicationExceptions.TemplateProcessingException.class,
+                    CommunicationExceptions.TemplateNotFoundException.class
+            })
+    @KafkaListener(
+            topics = "fincore.communication.generic",
+            groupId = "communication-generic-group-v2",
+            containerFactory = "genericCommunicationContainerFactory"
+    )
+    public void consumeGenericCommunication(@Payload String message, Acknowledgment acknowledgment) throws JsonProcessingException {
+        log.info("Received Generic Communication Event : {}", message);
 
-		attachment.setFileOnly(false);
-		attachment.setFinalised(true);
+        String eventId = "UNKNOWN";
 
-		if(runId != null){
-			Map<String, Object> reportParams = new HashMap<>();
-			reportParams.put("run_id",String.valueOf(runId));
-			attachment.setReportParams(reportParams);
-		}
+        try {
 
-		return attachment;
-	}
+            /*
+             * ---------------------------------------------------------
+             * STEP-1
+             * Deserialize Kafka Payload
+             * ---------------------------------------------------------
+             */
+            GenericCommunicationEvent event;
 
-	public static List<String> formatHeaders(List<String> headers) {
-		return headers.stream().map(header -> toTitleCase(header)).toList();
-	}
+            try {
 
-	public static String toTitleCase(String text) {
-		return Arrays.stream(text.replace("_", " ").toLowerCase().split(" "))
-				.map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))
-				.collect(Collectors.joining(" "));
-	}
+                event = mapper.readValue(
+                        message,
+                        GenericCommunicationEvent.class);
 
-	@Override
-	public void handleAirflowEvent(AirflowDagEvent dagEvent) {
+                eventId = event.getEventId();
 
-		List<String> userRoles = roleCacheService.fetchRoles();
+            } catch (Exception ex) {
 
-		Recipients recipients = new Recipients();
-		recipients.setRoles(userRoles);
-		String etlDate = dagEvent.getEtlDate();
-		Object runId = dagEvent.getProcessRunId();
-		List<AttachmentRef> attachments = List.of(
-				createAttachment(Constants.BAL_COMP_ATTACHEMENT_TYPE, Constants.BAL_COMP_FILE_NAME, etlDate,runId),
-				createAttachment(Constants.CIBA_ATTACHEMENT_TYPE, Constants.CIBA_FILE_NAME, etlDate,runId),
-				createAttachment(Constants.SUSPENSE_ATTACHEMENT_TYPE, Constants.SUSPENSE_FILE_NAME, etlDate,runId));
-		Map<String, Object> payload = new HashMap<>();
+                throw new InvalidPayloadException(
+                        "Malformed Generic Communication Event : "
+                                + ex.getMessage());
+            }
 
-		List<ProcessStatusProjection> summaryList = processRunStageRepository.fetchSummary(dagEvent.getProcessRunId(),
-				dagEvent.getEtlDate());
+            /*
+             * ---------------------------------------------------------
+             * STEP-2
+             * Validate Mandatory Fields
+             * ---------------------------------------------------------
+             */
+            validateEvent(event);
 
-		Map<String, String> titlesMap = new HashMap<>();
-		titlesMap.put("balanceCompareTitle", "Balance Compare");
-		titlesMap.put("cibaTitle", "CIBA");
-		titlesMap.put("suspenseTitle", "Suspense");
+            log.info(
+                    "Validated Generic Communication Event : {}",
+                    event.getEventId());
 
-		Map<String, Map<String, Object>> summaryData = new HashMap<>();
-		Map<String, List<String>> headerData = new HashMap<>();
+            /*
+             * ---------------------------------------------------------
+             * STEP-3
+             * Delegate complete processing to Orchestrator.
+             * ---------------------------------------------------------
+             */
+            communicationOrchestrator.process(event);
 
-		for (ProcessStatusProjection row : summaryList) {
-			try {
-				Map<String, Object> summary = objMap.readValue(clobToString(row.getSummary()),
-						new TypeReference<Map<String, Object>>() {
-						});
+            /*
+             * ---------------------------------------------------------
+             * STEP-4
+             * Acknowledge Kafka Offset only after
+             * successful completion.
+             * ---------------------------------------------------------
+             */
+            acknowledgment.acknowledge();
 
-				summaryData.put(row.getStageId(), summary);
-				headerData.put(row.getStageId(), formatHeaders(new ArrayList<>(summary.keySet())));
+            log.info(
+                    "Successfully processed Generic Communication Event : {}",
+                    event.getEventId());
 
-			} catch (JacksonException e) {
-				throw new RuntimeException("Error parsing summary JSON", e);
-			}
-		}
+        } catch (InvalidPayloadException ex) {
 
-		payload.put("processDate", etlDate);
-		payload.put("titles", titlesMap);
+            log.error(
+                    "Invalid Generic Communication Event. EventId={} Reason={}",
+                    eventId,
+                    ex.getMessage());
 
-		payload.put("balanceCompareHeaders", headerData.get(Constants.DIFFERENCE_SUMMARY));
-		payload.put("balanceCompareRows", summaryData.get(Constants.DIFFERENCE_SUMMARY).get("summary"));
+            throw ex;
+        }catch(CommunicationExceptions.AttachmentDownloadException ex){
+            throw ex;
+        } catch (RuntimeException ex) {
 
-		payload.put("cibaHeaders", headerData.get(Constants.CIBA_SUMMARY));
-		payload.put("cibaRows", summaryData.get(Constants.CIBA_SUMMARY).get("summary"));
+            log.error(
+                    "Generic Communication processing failed for EventId={}",
+                    eventId,
+                    ex);
+            /*
+             * Throwing VendorDeliveryException triggers
+             * Spring Kafka Retry mechanism.
+             */
+            throw new VendorDeliveryException(
+                    "Generic Communication Processing Failed",
+                    ex);
+        }
+    }
 
-		payload.put("suspenseHeaders", headerData.get(Constants.SUSPENSE_SUMMARY));
-		payload.put("suspenseRows", summaryData.get(Constants.SUSPENSE_SUMMARY).get("summary"));
+    /**
+     * <p>
+     * Handles Generic Communication Events that have been routed
+     * to the Dead Letter Queue (DLQ).
+     * </p>
+     *
+     * <p>
+     * This method is invoked automatically by Spring Kafka when:
+     * </p>
+     * <ol>
+     * <li>All retry attempts are exhausted.</li>
+     * <li>A non-retryable exception is thrown.</li>
+     * </ol>
+     *
+     * <p>
+     * Current Responsibility:
+     * </p>
+     * <ul>
+     * <li>Log the failure.</li>
+     * </ul>
+     *
+     * <p>
+     * Future Responsibility:
+     * </p>
+     * <ul>
+     * <li>Persist Audit Record.</li>
+     * <li>Trigger Alerts.</li>
+     * <li>Notify Monitoring Systems.</li>
+     * </ul>
+     *
+     * @param message          Original Kafka Message
+     * @param originalTopic    Original Kafka Topic
+     * @param exceptionMessage Exception responsible for DLQ
+     */
+    @DltHandler
+    public void handleGenericCommunicationDlt(
+            String message,
+            @Header(KafkaHeaders.ORIGINAL_TOPIC) String originalTopic,
+            @Header(KafkaHeaders.EXCEPTION_MESSAGE) String exceptionMessage) {
 
-		payload.put("startTime", null);
-		payload.put("endTime", null);
-		payload.put("timeTaken", null);
-		payload.put("STATUS", dagEvent.getStatus());
+        log.error("=====================================================");
+        log.error("DLQ ALERT : Generic Communication Processing Failed");
+        log.error("Original Topic : {}", originalTopic);
+        log.error("Failure Reason : {}", exceptionMessage);
+        log.error("Failed Payload : {}", message);
+        log.error("=====================================================");
 
-		CommunicationEvent commEvent = new CommunicationEvent();
+        /*
+         * TODO
+         * CommunicationAuditService.logFailure(...)
+         *
+         * Audit implementation will be added
+         * once Generic Communication Audit
+         * module is completed.
+         */
+    }
 
-		commEvent.setEventId("evt-" + UUID.randomUUID().toString());
-		commEvent.setTraceId("trc-" + UUID.randomUUID().toString());
-		commEvent.setCorrelationId("batch-" + etlDate);
-		commEvent.setProducerService(Constants.PRODUCER_SERVICE);
-		commEvent.setEventType(Constants.EVENT_TYPE);
-		commEvent.setPriority(Constants.PRIORITY);
-		commEvent.setChannels(Constants.CHANNELS);
-		commEvent.setRecipients(recipients);
-		commEvent.setTemplateId(Constants.TEMPLATE_ID);
-		commEvent.setAttachments(attachments);
-		commEvent.setPayload(payload);
-		commEvent.setPersonalized(true);
-		
+    /**
+     * Validates mandatory fields required for Generic Communication.
+     *
+     * @param event Generic Communication Event
+     */
+    private void validateEvent(GenericCommunicationEvent event) {
 
-		// commEvent.setDeepLinks(null);
-		// commEvent.setMetaData(null);
+        if (event == null) {
+            throw new InvalidPayloadException(
+                    "Generic Communication Event is null.");
+        }
 
-		communicationProducer.produceEvent(commEvent);
+        if (event.getEventId() == null
+                || event.getEventId().isBlank()) {
 
-	}
+            throw new InvalidPayloadException(
+                    "Missing Event Id.");
+        }
+
+        if (event.getTemplateId() == null
+                || event.getTemplateId().isBlank()) {
+
+            throw new InvalidPayloadException(
+                    "Missing Template Id.");
+        }
+
+        if (event.getChannels() == null
+                || event.getChannels().isEmpty()) {
+
+            throw new InvalidPayloadException(
+                    "No Communication Channel supplied.");
+        }
+
+        if (event.getRecipients() == null) {
+
+            throw new InvalidPayloadException(
+                    "Recipients object is missing.");
+        }
+
+        /*
+         * At least one recipient must be present.
+         */
+        GenericCommunicationEvent.Recipients recipients = event.getRecipients();
+
+        boolean recipientExists = (recipients.getUserIds() != null && !recipients.getUserIds().isEmpty())
+                || (recipients.getRoles() != null && !recipients.getRoles().isEmpty())
+                || (recipients.getEmails() != null && !recipients.getEmails().isEmpty())
+                || (recipients.getMobiles() != null && !recipients.getMobiles().isEmpty());
+
+        if (!recipientExists) {
+
+            throw new InvalidPayloadException(
+                    "No Recipient supplied.");
+        }
+
+        if (event.getPayload() == null) {
+
+            throw new InvalidPayloadException(
+                    "Payload is missing.");
+        }
+    }
+}
