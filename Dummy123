@@ -1,107 +1,114 @@
-package com.fincore.process_status_service.consumer;
 
-import com.fincore.process_status_service.dto.AirflowDagEvent;
-import com.fincore.process_status_service.dto.UnmappedCglEvent;
-import com.fincore.process_status_service.service.ProcessStatusService;
-import com.fincore.process_status_service.util.Constants;
+	private AttachmentRef createAttachment(String type, String fileName, String etlDate, Object runId) {
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+		AttachmentRef attachment = new AttachmentRef();
 
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.stereotype.Component;
+		String etlDateStr = LocalDate.parse(etlDate, DateTimeFormatter.ofPattern("dd-MM-yy"))
+				.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+		String reportId = fileName + "_" + etlDateStr;
+		attachment.setAttachmentType(type);
+		attachment.setFileName(fileName);
+		attachment.setAttachmentId(reportId);
 
-@Component
-@RequiredArgsConstructor
-@Slf4j
-public class AirflowEventConsumer {
+		attachment.setFileOnly(false);
+		attachment.setFinalised(true);
 
-    private final ProcessStatusService processStatusService;
+		if(runId != null){
+			Map<String, Object> reportParams = new HashMap<>();
+			reportParams.put("run_id",String.valueOf(runId));
+			attachment.setReportParams(reportParams);
+		}
 
-    private final ObjectMapper objectMapper;
+		return attachment;
+	}
 
-    @KafkaListener(         topics = "airflow-events",         groupId = "Airflow_ETL",         containerFactory = "stringKafkaListenerContainerFactory" )
-    public void consume(ConsumerRecord<String, String> record) {
+	public static List<String> formatHeaders(List<String> headers) {
+		return headers.stream().map(header -> toTitleCase(header)).toList();
+	}
 
-        log.info("==============================================");
-        log.info("AIRFLOW EVENT CONSUMER CALLED");
-        log.info("Topic     : {}", record.topic());
-        log.info("Key       : {}", record.key());
-        log.info("Payload   : {}", record.value());
-        log.info("==============================================");
+	public static String toTitleCase(String text) {
+		return Arrays.stream(text.replace("_", " ").toLowerCase().split(" "))
+				.map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))
+				.collect(Collectors.joining(" "));
+	}
 
-        try {
+	@Override
+	public void handleAirflowEvent(AirflowDagEvent dagEvent) {
 
-            String payload = record.value();
+		List<String> userRoles = roleCacheService.fetchRoles();
 
-            JsonNode event = objectMapper.readTree(payload);
+		Recipients recipients = new Recipients();
+		recipients.setRoles(userRoles);
+		String etlDate = dagEvent.getEtlDate();
+		Object runId = dagEvent.getProcessRunId();
+		List<AttachmentRef> attachments = List.of(
+				createAttachment(Constants.BAL_COMP_ATTACHEMENT_TYPE, Constants.BAL_COMP_FILE_NAME, etlDate,runId),
+				createAttachment(Constants.CIBA_ATTACHEMENT_TYPE, Constants.CIBA_FILE_NAME, etlDate,runId),
+				createAttachment(Constants.SUSPENSE_ATTACHEMENT_TYPE, Constants.SUSPENSE_FILE_NAME, etlDate,runId));
+		Map<String, Object> payload = new HashMap<>();
 
-            log.info("JSON successfully parsed: {}", event);
+		List<ProcessStatusProjection> summaryList = processRunStageRepository.fetchSummary(dagEvent.getProcessRunId(),
+				dagEvent.getEtlDate());
 
-            String key = record.key();
+		Map<String, String> titlesMap = new HashMap<>();
+		titlesMap.put("balanceCompareTitle", "Balance Compare");
+		titlesMap.put("cibaTitle", "CIBA");
+		titlesMap.put("suspenseTitle", "Suspense");
 
-            /*
-             * UNMAPPED CGL EVENT
-             */
-            if ("unmapped_cgl".equals(key)) {
+		Map<String, Map<String, Object>> summaryData = new HashMap<>();
+		Map<String, List<String>> headerData = new HashMap<>();
 
-                log.info("UNMAPPED CGL EVENT RECEIVED");
+		for (ProcessStatusProjection row : summaryList) {
+			try {
+				Map<String, Object> summary = objMap.readValue(clobToString(row.getSummary()),
+						new TypeReference<Map<String, Object>>() {
+						});
 
-                UnmappedCglEvent unmappedCglEvent = objectMapper.treeToValue(
-                        event,
-                        UnmappedCglEvent.class);
+				summaryData.put(row.getStageId(), summary);
+				headerData.put(row.getStageId(), formatHeaders(new ArrayList<>(summary.keySet())));
 
-                processStatusService.handleUnmappedCglEvent(
-                        unmappedCglEvent);
+			} catch (JacksonException e) {
+				throw new RuntimeException("Error parsing summary JSON", e);
+			}
+		}
 
-                log.info(
-                        "UNMAPPED CGL EVENT PROCESSED SUCCESSFULLY");
+		payload.put("processDate", etlDate);
+		payload.put("titles", titlesMap);
 
-            }
+		payload.put("balanceCompareHeaders", headerData.get(Constants.DIFFERENCE_SUMMARY));
+		payload.put("balanceCompareRows", summaryData.get(Constants.DIFFERENCE_SUMMARY).get("summary"));
 
-            /*
-             * EOD / AIRFLOW EVENT
-             */
-            else {
+		payload.put("cibaHeaders", headerData.get(Constants.CIBA_SUMMARY));
+		payload.put("cibaRows", summaryData.get(Constants.CIBA_SUMMARY).get("summary"));
 
-                log.info("AIRFLOW / EOD EVENT RECEIVED");
+		payload.put("suspenseHeaders", headerData.get(Constants.SUSPENSE_SUMMARY));
+		payload.put("suspenseRows", summaryData.get(Constants.SUSPENSE_SUMMARY).get("summary"));
 
-                AirflowDagEvent dagEvent = objectMapper.treeToValue(
-                        event,
-                        AirflowDagEvent.class);
+		payload.put("startTime", null);
+		payload.put("endTime", null);
+		payload.put("timeTaken", null);
+		payload.put("STATUS", dagEvent.getStatus());
 
-                if (String.valueOf(Constants.WAITING_FOR_APPROVAL)
-                        .equals(dagEvent.getStatus())) {
+		CommunicationEvent commEvent = new CommunicationEvent();
 
-                    processStatusService.handleAirflowEvent(
-                            dagEvent);
+		commEvent.setEventId("evt-" + UUID.randomUUID().toString());
+		commEvent.setTraceId("trc-" + UUID.randomUUID().toString());
+		commEvent.setCorrelationId("batch-" + etlDate);
+		commEvent.setProducerService(Constants.PRODUCER_SERVICE);
+		commEvent.setEventType(Constants.EVENT_TYPE);
+		commEvent.setPriority(Constants.PRIORITY);
+		commEvent.setChannels(Constants.CHANNELS);
+		commEvent.setRecipients(recipients);
+		commEvent.setTemplateId(Constants.TEMPLATE_ID);
+		commEvent.setAttachments(attachments);
+		commEvent.setPayload(payload);
+		commEvent.setPersonalized(true);
+		
 
-                    log.info(
-                            "EOD EVENT completed successfully");
-                }
+		// commEvent.setDeepLinks(null);
+		// commEvent.setMetaData(null);
 
-                processStatusService.sendProcessStatusUpdates();
+		communicationProducer.produceEvent(commEvent);
 
-                log.info(
-                        "sendProcessStatusUpdates() completed");
-            }
-
-        } catch (Exception e) {
-
-            log.error(
-                    "ERROR PROCESSING AIRFLOW EVENT - topic={}, partition={}, offset={}, key={}, payload={}",
-                    record.topic(),
-                    record.partition(),
-                    record.offset(),
-                    record.key(),
-                    record.value(),
-                    e);
-
-            throw e;
-        }
-    }
-}
+	}
