@@ -1,9 +1,11 @@
-{
-  "dagId": "difference_dag",
-  "runId": "asset_triggered__2026-07-01T10:25:46.145742+00:00_05BJHZkN",
-  "status": "5",
-  "processRunId": 2391,
-  "etlDate": "30-06-26",
-  "timestamp": "2026-12-14T10:00:00Z",
-  "executionDate": "2026-06-30"
-}   
+String etlDate = dagEvent.getEtlDate();
+String dagRunId = dagEvent.getDagRunId();
+
+String formattedDate = LocalDate.parse(etlDate, DateTimeFormatter.ofPattern("dd-MM-yy"))
+        .format(DateTimeFormatter.ISO_LOCAL_DATE); // e.g., 2026-06-30
+
+String reportPath = (dagRunId != null && !dagRunId.isBlank())
+        ? "/temp-reports/" + formattedDate + "/" + dagRunId
+        : "/reports/" + formattedDate;
+
+boolean finalised = isFinalisedPath(reportPath);
