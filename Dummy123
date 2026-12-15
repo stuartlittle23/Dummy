@@ -1,1 +1,25 @@
+private boolean isFinalisedPath(String path) {
+    if (path == null || path.isBlank()) {
+        return false;
+    }
+    String normalized = path.trim().replace('\\', '/');
+    if (normalized.startsWith("/temp-reports/")) {
+        return false;
+    }
+    return normalized.startsWith("/reports/");
+}
+
+
+
+
+
+
+boolean finalised = isFinalisedPath(reportPath);
+
+List<AttachmentRef> attachments = List.of(
+        createAttachment(Constants.BAL_COMP_ATTACHEMENT_TYPE, Constants.BAL_COMP_FILE_NAME, etlDate, runId, finalised),
+        createAttachment(Constants.CIBA_ATTACHEMENT_TYPE, Constants.CIBA_FILE_NAME, etlDate, runId, finalised),
+        createAttachment(Constants.SUSPENSE_ATTACHEMENT_TYPE, Constants.SUSPENSE_FILE_NAME, etlDate, runId, finalised)
+);
+
 
