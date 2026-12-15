@@ -1,17 +1,9 @@
-package com.fincore.process_status_service.dto;
-
-import lombok.Data;
-
-@Data
-public class AirflowDagEvent {
-
-	private String eventType;
-	private String dagId;
-	private String dagRunId;
-	private String logicalDate;
-	private String status;
-	private String timestamp;
-	private String processRunId;
-	private String etlDate;
-	private String runId;
-}
+{
+  "dagId": "difference_dag",
+  "runId": "asset_triggered__2026-07-01T10:25:46.145742+00:00_05BJHZkN",
+  "status": "5",
+  "processRunId": 2391,
+  "etlDate": "30-06-26",
+  "timestamp": "2026-12-14T10:00:00Z",
+  "executionDate": "2026-06-30"
+}   
