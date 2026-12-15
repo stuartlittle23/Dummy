@@ -1,5 +1,8 @@
-{
-  "processRunId": 101,
-  "etlDate": "14-12-26",
-  "status": "WAITING_FOR_APPROVAL"
-}
+{"eventId":"evt-810050d5-5eb2-4718-bcb3-326eb41b5096","traceId":"trc-489a41ad-4eb4-4349-b578-06c9d19155ed","correlationId":"batch-30-06-26","producerService":"PROCESS_STATUS","eventType":"EOD_EVENT","priority":"NORMAL","channels":["EMAIL"],"recipients":{"roles":["10","11","51","54","60"]},"templateId":"REPORTS_DIFFERENCE_V1","payload":{"timeTaken":null,"STATUS":"5","suspenseHeaders":["Summary Name","Date","Summary"],"cibaHeaders":["Summary Name","Date","Summary"],"cibaRows":[{"cgl":"1106505001","currency":"INR","amount":-4208856.6116}],"processDate":"30-06-26","balanceCompareRows":[{"HEAD":"DEPOSITS","Total_no_of_entries":278,"new_entry":6},{"HEAD":"LHO","Total_no_of_entries":5,"new_entry":0},{"HEAD":"CASH","Total_no_of_entries":396,"new_entry":205},{"HEAD":"BGL","Total_no_of_entries":12,"new_entry":0},{"HEAD":"FC","Total_no_of_entries":6,"new_entry":0},{"HEAD":"LOAN","Total_no_of_entries":22,"new_entry":1},{"HEAD":"CTA","Total_no_of_entries":6,"new_entry":0},{"HEAD":"CTA 4363","Total_no_of_entries":4,"new_entry":0},{"HEAD":"PPF","Total_no_of_entries":2,"new_entry":0}],"suspenseRows":[{"cgl":"1260505003","currency":"INR","count":3.0},{"cgl":"1260505001","currency":"NOK","count":2.0},{"cgl":"1111111111","currency":"USD","count":4.0},{"cgl":"1260505001","currency":"USD","count":7.0},{"cgl":"1111111111","currency":"INR","count":163.0},{"cgl":"1260505001","currency":"EUR","count":2.0},{"cgl":"1260505001","currency":"GBP","count":1.0},{"cgl":"1260505001","currency":"INR","count":789.0}],"startTime":null,"titles":{"balanceCompareTitle":"Balance Compare","suspenseTitle":"Suspense","cibaTitle":"CIBA"},"endTime":null,"balanceCompareHeaders":["Recon Run Date","Summary"]},"attachments":[{"attachmentId":"balance_compare_report_30062026","attachmentType":"BAL_COMP_SUMMARY","fileName":"balance_compare_report","fileOnly":false,"finalised":true,"reportParams":{"run_id":"2391"}},{"attachmentId":"intr_report_30062026","attachmentType":"INTR_SUMMARY","fileName":"intr_report","fileOnly":false,"finalised":true,"reportParams":{"run_id":"2391"}},{"attachmentId":"cntr_report_30062026","attachmentType":"CNTR_SUMMARY","fileName":"cntr_report","fileOnly":false,"finalised":true,"reportParams":{"run_id":"2391"}}],"isPersonalized":true,"personalized":true}
+ 
+in this event finalized field of attachment should be false for the temporary reports.
+
+
+
+report that are in reports folder are finalized[finalized=true] , the temp reports in this case are in temp-reports folder with specific run id[finalized=false]
+ 
