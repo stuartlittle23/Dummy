@@ -1,52 +1,215 @@
 Login Multifactor Authentication (OTP)
-Purpose
-The Login Multifactor Authentication (OTP) feature is designed to add a second layer of security—One Time Passcode (OTP) verification—during login to the FinCore application while keeping the existing LDAP authentication mechanism intact. After entering a valid User ID and password, users verify a 6-digit OTP sent to their registered mobile number and/or email address before accessing the application.
-[Insert screenshot of the FinCore Login Screen and OTP Entry Screen here]
-When a user logs in with valid credentials, the system checks registered contact details and routes the user through OTP verification:
-- OTP Verification Screen: Displays the 6-digit numeric OTP input field and masked mobile number and/or email address where the OTP was sent.
-- Resend OTP Option: Allows requesting a fresh OTP after the cooldown period, subject to resend limits.
-- Session & Timeout Handling: Protects the login flow against expired codes, excessive failed attempts, and prolonged screen inactivity.
-Login & OTP Generation
-The application verifies login credentials and checks registered contact information before generating and sending an OTP.
-[Insert screenshot showing Login credential entry and the OTP Entry Screen with masked contact details here]
-Logging In and Receiving OTP
-- Enter a valid User ID and Password on the Login screen and submit.
-- The application checks whether a registered mobile number and/or email address is mapped to the user in the database.
-- If a registered mobile number and/or email ID is present, the application generates a 6-digit numeric OTP and sends it to the available registered contact(s) using approved SMS template serial number 3.
-- The OTP Entry Screen is displayed showing masked contact details (for example, masked mobile number and/or masked email address).
-Note: Ensure your User ID and Password are valid and your mobile number/email address is mapped in the system. If neither a mobile number nor an email address is mapped, the code is not sent and the application displays: "Code cannot be sent: No valid mobile number or email address is mapped with User ID."
-The application validates input and protects each generated code:
-- If no fresh OTP has been generated, the OTP input screen is not displayed.
-- A minimum 60-second gap applies between OTP generations.
-- Each OTP is single-use and is immediately invalidated/deleted once successfully verified.
-Entering and Verifying OTP
-Users enter the 6-digit code received on their registered mobile number and/or email address to complete login.
-[Insert screenshot of the 6-digit OTP entry screen]
-Submitting the OTP
-- Enter the 6-digit numeric OTP in the OTP input field.
-- Submit the code to complete verification.
-- Upon successful verification within the validity window and allowed attempts, the user is logged into the FinCore application.
-If the input or code is invalid or expired, the application displays the corresponding message:
-- Non-numeric, blank, or invalid length input: "Please enter a valid 6-digit numeric code."
-- Incorrect OTP (within allowed attempts): "Invalid code. {N} attempts remaining."
-- 5 consecutive failed attempts: Marks the OTP as expired and displays "Too many incorrect attempts. The code has been expired. Please request a new code."
-- Expired OTP (after 5 minutes from generation or after 5 failed attempts): "The code is invalid or has expired. Please request a new code."
-Resend OTP
-Users can request a new OTP if the initial code is delayed or expired, subject to time and count rules.
-[Insert screenshot showing the Resend button and resend status/limit message]
-Requesting a Resend
-- The Resend button becomes available after 60 seconds.
-- Clicking Resend after 60 seconds generates a new OTP, sends it to the registered mobile/email, invalidates the previous OTP, and resets the attempt counter.
-- A maximum of 3 resends is allowed per user within a 10-minute window.
-If resend is triggered early or the limit is reached, the application displays a message:
-- Resend clicked before 60 seconds: "Please wait (N) seconds before requesting another code."
-- More than 3 resends within 10 minutes: "Maximum resend limit reached. Kindly wait."
-Screen Time-Out & Error Handling
-The login flow enforces timeouts and displays system messages when delivery or session issues occur.
-Idle and Session Time-Out
-- If the user remains idle on the OTP entry screen for 15 minutes, the user is prompted to enter the User ID and Password again.
-- If a session times out, the application does not allow verification using the timed-out session and prompts the user to log in again.
-Delivery & Session Messages
-- SMS/Email provider error: "Unable to reach the SMS/email provider. Please try again after some time."
-- Session timed out: "Your session has timed out. Please log in again."
-has context menu
+
+1. Purpose
+
+The Login Multifactor Authentication (OTP) feature introduces an additional layer of security to the FinCore application by implementing One-Time Password (OTP) verification during the login process, while retaining the existing LDAP authentication mechanism.
+
+After successfully authenticating with a valid User ID and Password, users must complete a second level of verification by entering a 6-digit OTP sent to their registered mobile number and/or email address.
+
+This ensures that only authorized users with access to their registered contact details can access the FinCore application.
+
+2. Login and OTP Authentication Flow
+
+When a user submits valid login credentials, the application authenticates the credentials through the existing LDAP mechanism and checks the availability of registered contact details.
+
+If valid contact information is available, the application generates and sends an OTP to the registered contact details and displays the OTP Verification screen.
+
+The OTP authentication process includes the following functionalities:
+
+- OTP Verification: Requires users to enter a 6-digit numeric OTP to complete login.
+- Masked Contact Details: Displays the masked mobile number and/or email address to which the OTP was sent.
+- Resend OTP: Allows users to request a new OTP after the specified cooldown period, subject to resend restrictions.
+- OTP Expiry: Each generated OTP remains valid for 5 minutes.
+- Attempt Restrictions: Allows a maximum of 5 consecutive incorrect attempts for each OTP.
+- Session Management: Restricts OTP verification to an active login session.
+- Idle Timeout: Requires users to authenticate again if they remain inactive on the OTP screen for 15 minutes.
+
+Screenshots:
+
+[Insert Screenshot: FinCore Login Screen]
+
+[Insert Screenshot: OTP Verification Screen]
+
+3. Login and OTP Generation
+
+The application validates the user's login credentials and checks whether registered contact information is available before generating and sending an OTP.
+
+3.1 Logging In and Receiving OTP
+
+1. Enter a valid User ID and Password on the FinCore Login screen.
+2. Submit the login credentials.
+3. The application authenticates the credentials using the existing LDAP authentication mechanism.
+4. Upon successful authentication, the application checks whether a registered mobile number and/or email address is mapped to the user in the database.
+5. If at least one valid contact detail is available, the application generates a 6-digit numeric OTP.
+6. The generated OTP is sent to the available registered contact details using the approved SMS template with serial number 3.
+7. The application displays the OTP Verification screen with the corresponding masked mobile number and/or email address.
+
+Screenshot:
+
+[Insert Screenshot: Login Credentials and OTP Verification Screen with Masked Contact Details]
+
+3.2 Contact Information Validation
+
+The application checks the availability of registered contact details before generating and sending the OTP.
+
+Condition| Application Behaviour
+Mobile number and email address are available| OTP is sent to both registered contact details.
+Only mobile number is available| OTP is sent to the registered mobile number.
+Only email address is available| OTP is sent to the registered email address.
+Neither mobile number nor email address is mapped| OTP is not generated or sent. An error message is displayed.
+
+Error Message:
+
+"Code cannot be sent: No valid mobile number or email address is mapped with User ID."
+
+3.3 OTP Generation Rules
+
+The application enforces the following rules during OTP generation:
+
+- OTP is generated only after successful LDAP authentication and contact information validation.
+- The OTP must contain exactly 6 numeric digits.
+- A minimum interval of 60 seconds is enforced between OTP generations.
+- Each OTP remains valid for 5 minutes from the time of generation.
+- Only the latest generated OTP is considered valid.
+- Previous OTPs are invalidated when a new OTP is generated.
+- An OTP is single-use and is immediately invalidated/deleted after successful verification.
+- If a fresh OTP has not been generated, the OTP Verification screen is not displayed.
+
+4. Entering and Verifying OTP
+
+Users must enter the 6-digit OTP received on their registered mobile number and/or email address to complete the authentication process.
+
+Screenshot:
+
+[Insert Screenshot: 6-Digit OTP Entry Screen]
+
+4.1 Submitting the OTP
+
+1. Open the OTP Verification screen displayed after successful credential authentication.
+2. Enter the 6-digit numeric OTP received on the registered contact details.
+3. Submit the OTP for verification.
+4. The application validates the entered OTP against the generated OTP.
+5. If the OTP is valid and within the allowed validity period and attempt limit, authentication is completed successfully.
+6. The user is granted access to the FinCore application.
+
+4.2 OTP Validation and Error Messages
+
+The application validates the OTP input and enforces restrictions against invalid or repeated attempts.
+
+Scenario| Application Message
+Blank, non-numeric, or invalid-length input| "Please enter a valid 6-digit numeric code."
+Incorrect OTP within the allowed attempts| "Invalid code. {N} attempts remaining."
+Five consecutive incorrect attempts| "Too many incorrect attempts. The code has been expired. Please request a new code."
+OTP expired after 5 minutes| "The code is invalid or has expired. Please request a new code."
+
+OTP Attempt Restrictions:
+
+- A maximum of 5 consecutive incorrect attempts is permitted for a generated OTP.
+- After the fifth consecutive failed attempt, the OTP is marked as expired.
+- The user must request a new OTP to continue the authentication process.
+- Successful verification immediately invalidates the OTP.
+
+5. Resend OTP
+
+The Resend OTP functionality allows users to request a new OTP if the previously generated code is delayed, unavailable, or expired.
+
+The resend mechanism enforces a cooldown period and a maximum resend limit to prevent excessive OTP generation requests.
+
+Screenshot:
+
+[Insert Screenshot: Resend OTP Button and Resend Status/Limit Message]
+
+5.1 Requesting a New OTP
+
+1. After an OTP is generated, the Resend button remains unavailable for the initial 60 seconds.
+2. Once the cooldown period is completed, the Resend button becomes available.
+3. Click the Resend button to request a new OTP.
+4. The application generates a new 6-digit OTP and sends it to the available registered mobile number and/or email address.
+5. The previously generated OTP is invalidated.
+6. The failed-attempt counter is reset for the newly generated OTP.
+7. The resend count is updated within the applicable 10-minute window.
+
+5.2 Resend Restrictions
+
+The following restrictions apply to OTP resend requests:
+
+Parameter| Restriction
+Resend Cooldown| 60 seconds
+Maximum Resend Count| 3 requests
+Resend Time Window| 10 minutes
+OTP Validity| 5 minutes
+
+5.3 Resend Error Messages
+
+Scenario| Application Message
+Resend requested before 60 seconds| "Please wait (N) seconds before requesting another code."
+Maximum resend limit exceeded| "Maximum resend limit reached. Kindly wait."
+
+Note: A maximum of 3 resend requests is permitted per user within a 10-minute window. Further resend requests are restricted until the applicable time window allows another request.
+
+6. Screen Timeout and Error Handling
+
+The OTP authentication process includes session management and timeout handling to ensure that authentication cannot be completed using an expired or inactive session.
+
+6.1 Idle Timeout
+
+- If the user remains inactive on the OTP Verification screen for 15 minutes, the application terminates the ongoing OTP verification flow.
+- The user is prompted to enter their User ID and Password again.
+- A previously generated OTP cannot be used to complete authentication through the timed-out session.
+
+6.2 Session Timeout
+
+- OTP verification is permitted only within an active login session.
+- If the login session expires, the application prevents further OTP verification.
+- The user must authenticate again using their login credentials.
+
+Session Timeout Message:
+
+"Your session has timed out. Please log in again."
+
+6.3 Delivery and System Error Handling
+
+If an error occurs while communicating with the SMS or email provider, the application displays an appropriate error message.
+
+SMS/Email Provider Error:
+
+"Unable to reach the SMS/email provider. Please try again after some time."
+
+The application does not proceed with OTP verification unless a valid OTP has been successfully generated and the required delivery process has been completed.
+
+7. OTP Authentication Rules - Summary
+
+The following table summarizes the key configuration and validation rules applicable to the OTP authentication process.
+
+Parameter| Description
+Authentication Mechanism| Existing LDAP Authentication + OTP Verification
+OTP Format| 6-Digit Numeric Code
+OTP Delivery| Registered Mobile Number and/or Email Address
+SMS Template Serial Number| 3
+OTP Validity| 5 Minutes
+OTP Resend Cooldown| 60 Seconds
+Maximum Resend Requests| 3
+Resend Time Window| 10 Minutes
+Maximum Incorrect Attempts| 5
+OTP Usage| Single-use
+OTP Invalidation| After successful verification or generation of a replacement OTP
+OTP Screen Idle Timeout| 15 Minutes
+Session Requirement| Active Login Session
+
+8. Security Considerations
+
+The Login Multifactor Authentication feature strengthens the existing FinCore login process through the following security measures:
+
+- Retains the existing LDAP-based credential authentication mechanism.
+- Introduces OTP verification as an additional authentication layer.
+- Sends OTPs only to registered user contact details.
+- Displays masked mobile numbers and email addresses on the OTP Verification screen.
+- Enforces OTP expiration after 5 minutes.
+- Restricts consecutive incorrect verification attempts.
+- Limits OTP resend requests to prevent excessive OTP generation.
+- Invalidates previously generated OTPs when a new OTP is generated.
+- Prevents reuse of successfully verified OTPs.
+- Restricts OTP verification to active login sessions.
+- Enforces idle timeout to prevent unauthorized access through inactive sessions.
+
+These measures provide an additional level of authentication security while maintaining the existing FinCore LDAP login mechanism.
