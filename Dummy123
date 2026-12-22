@@ -1,95 +1,268 @@
-package com.fincore.ReportService.security;
-
-import org.apache.hadoop.fs.FileSystem;
-import org.apache.hadoop.fs.Path;
-
-import java.io.IOException;
-
-public final class SanitizeUtil {
-
-    public static final String ALLOWED_CHARS =
-            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-(). ";
-    public static final String ALLOWED_DIGITS = "0123456789";
-
-    private SanitizeUtil() {
-    }
-
-    public static String sanitizeSegment(String value, String fieldName) {
-        if (value == null || value.isEmpty() || value.contains("..")) {
-            throw new IllegalArgumentException("Invalid characters in " + fieldName);
-        }
-        StringBuilder clean = new StringBuilder(value.length());
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            int idx = ALLOWED_CHARS.indexOf(c);
-            if (idx < 0) {
-                throw new IllegalArgumentException("Invalid character in " + fieldName);
-            }
-            clean.append(ALLOWED_CHARS.charAt(idx));
-        }
-        return clean.toString();
-    }
-
-    public static String sanitizeDigits(Object rawValue, String fieldName) {
-        if (rawValue == null) {
-            throw new IllegalArgumentException(fieldName + " cannot be null");
-        }
-        String str = rawValue.toString().trim();
-        if (str.isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " cannot be empty");
-        }
-        StringBuilder clean = new StringBuilder(str.length());
-        for (int i = 0; i < str.length(); i++) {
-            char c = str.charAt(i);
-            int idx = ALLOWED_DIGITS.indexOf(c);
-            if (idx < 0) {
-                throw new IllegalArgumentException("Invalid digit in " + fieldName);
-            }
-            clean.append(ALLOWED_DIGITS.charAt(idx));
-        }
-        return clean.toString();
-    }
-
-    public static Path resolveHdfsChild(FileSystem fs, Path baseDir, String... segments) throws IOException {
-        Path base = fs.makeQualified(baseDir);
-        String basePath = base.toUri().getPath().replaceAll("/+$", "");
-
-        Path current = base;
-        for (String seg : segments) {
-            String cleanSeg = sanitizeSegment(seg, "path segment");
-            current = new Path(current, cleanSeg);
-        }
-
-        Path resolved = fs.makeQualified(current);
-        String resolvedPath = resolved.toUri().getPath().replaceAll("/+$", "");
-        if (!resolvedPath.startsWith(basePath + "/")) {
-            throw new SecurityException("Path traversal attempt detected.");
-        }
-        return resolved;
-    }
-}
-
-
-
-
-
-import com.fincore.ReportService.security.SanitizeUtil;
-
-
-
-String runId = SanitizeUtil.sanitizeDigits(parameters.getRunId(), "runId");
-String reportName = jasperTemplateRegistry.getAllReportNames().stream()
-        .filter(name -> name.equals(parameters.getReportType()))
-        .findFirst()
-        .orElseThrow(() -> new IllegalArgumentException("Invalid Report type"));
-reportName = SanitizeUtil.sanitizeSegment(reportName, "reportType");
-String safeFormattedDate = SanitizeUtil.sanitizeSegment(formattedDate, "formattedDate");
-
-
-
-
-String cleanBaseName = SanitizeUtil.sanitizeSegment(fileBaseName, "fileBaseName");
-Path outputPath = SanitizeUtil.resolveHdfsChild(hdfsFileSystem, reportDir, cleanBaseName + format.ext());
-
-
-
+Recommendation
+Rather than relying on the presentation layer to restrict values submitted by the user, access control should be handled 
+by the application and database layers. Under no circumstances should a user be allowed to retrieve or modify a row 
+in the database without the appropriate permissions. Every query that accesses the database should enforce this policy, 
+which can often be accomplished by simply including the current authenticated username as part of the query. 
+Dec 22, 2026, 9:40 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+6
+Example 3: The following code implements the same functionality as Example 1 but imposes an additional 
+constraint to verify that the invoice belongs to the currently authenticated user. 
+...
+userName = ctx.getAuthenticatedUserName();
+id = Integer.decode(request.getParameter("invoiceID"));
+String query =
+        "SELECT * FROM invoices WHERE id = ? AND user = ?";
+PreparedStatement stmt = conn.prepareStatement(query);
+stmt.setInt(1, id);
+stmt.setString(2, userName);
+ResultSet results = stmt.execute();
+...
+And here is an Android equivalent: 
+...
+null);
+...
+        PasswordAuthentication pa = authenticator.getPasswordAuthentication();
+        String userName = pa.getUserName();
+        String id = this.getIntent().getExtras().getString("invoiceID");
+        String query = "SELECT * FROM invoices WHERE id = ? AND user = ?";
+        SQLiteDatabase db = this.openOrCreateDatabase("DB", MODE_PRIVATE, 
+        Cursor c = db.rawQuery(query, new Object[]{id, userName});
+Issue Summary
+Engine Breakdown
+Access Control: Database
+Total
+Access Control: Database
+SCA
+7
+7
+WebInspect
+0
+0
+SecurityScope
+Total
+0
+0
+7
+7
+High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 275 
+(Access Control: Database)
+High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Dec 22, 2026, 9:40 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+7
+Dec 22, 2026, 9:40 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+8
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 275 
+(Access Control: Database) High
+Source Details
+Source: viewAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.viewAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:4
+8
+URL: null
+45  // To view the files
+46  @PostMapping("/view")
+47  public ResponseEntity<ApiResponse<AsciiFileResponse>> viewAscii(
+48  @Valid @RequestBody AsciiFileRequest request) {
+49 
+50  AsciiFileResponse response =
+51  asciiFileService.viewAscii(request);
+Sink Details
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: buildFilePath()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:275
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+272  }
+273  else if (request.getId() >= 105 && request.getId() <= 107) {
+274 
+275  AsciiConfigTb configTb = asciiConfigTbRepository.findById(request.getId())
+276  .orElseThrow(() ->
+277  new IllegalArgumentException("ASCII Config TB not found"));
+278 
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 253 
+(Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: viewAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.viewAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:4
+8
+URL: null
+45  // To view the files
+46  @PostMapping("/view")
+Dec 22, 2026, 9:40 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+9
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 253 
+(Access Control: Database) High
+47  public ResponseEntity<ApiResponse<AsciiFileResponse>> viewAscii(
+48  @Valid @RequestBody AsciiFileRequest request) {
+49 
+50  AsciiFileResponse response =
+51  asciiFileService.viewAscii(request);
+Sink Details
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: buildFilePath()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:253
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+250 
+251  if (request.getId() >= 101 && request.getId() <= 104) {
+252 
+253  AsciiConfig config = asciiConfigRepository.findById(request.getId())
+254  .orElseThrow(() ->
+255  new IllegalArgumentException("ASCII Config not found"));
+256 
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 85 
+(Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: viewAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.viewAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:4
+8
+URL: null
+45  // To view the files
+46  @PostMapping("/view")
+47  public ResponseEntity<ApiResponse<AsciiFileResponse>> viewAscii(
+48  @Valid @RequestBody AsciiFileRequest request) {
+49 
+50  AsciiFileResponse response =
+51  asciiFileService.viewAscii(request);
+Sink Details
+Dec 22, 2026, 9:40 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+10
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 85 
+(Access Control: Database) High
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: viewAscii()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:85
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+82  try {
+83 
+84  AsciiMaster master =
+85  asciiMasterRepository.findById(request.getId())
+86  .orElseThrow(() ->
+87  new IllegalArgumentException("Invalid ASCII ID"));
+88 
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 275 
+(Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: downloadAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.downloadAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:6
+1
+URL: null
+58  //To donwload the files
+59  @PostMapping("/download")
+60  public ResponseEntity<byte[]> downloadAscii(
+61  @Valid @RequestBody AsciiFileRequest request) {
+62 
+63  return asciiFileService.downloadAscii(request);
+64  }
+Sink Details
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: buildFilePath()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:275
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+272  }
+273  else if (request.getId() >= 105 && request.getId() <= 107) {
+274 
+275  AsciiConfigTb configTb = asciiConfigTbRepository.findById(request.getId())
+Dec 22, 2026, 9:40 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+11
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 275 
+(Access Control: Database) High
+276  .orElseThrow(() ->
+277  new IllegalArgumentException("ASCII Config TB not found"));
+278 
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 253 
+(Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: downloadAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.downloadAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:6
+1
+URL: null
+58  //To donwload the files
+59  @PostMapping("/download")
+60  public ResponseEntity<byte[]> downloadAscii(
+61  @Valid @RequestBody AsciiFileRequest request) {
+62 
+63  return asciiFileService.downloadAscii(request);
+64  }
+Sink Details
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: buildFilePath()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:253
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+250 
+251  if (request.getId() >= 101 && request.getId() <= 104) {
+252 
+253  AsciiConfig config = asciiConfigRepository.findById(request.getId())
+254  .orElseThrow(() ->
+255  new IllegalArgumentException("ASCII Config not found"));
+256 
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 149 
+(Access Control: Database) High
+Issue Details
+Dec 22, 2026, 9:40 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+12
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 149 
+(Access Control: Database) High
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: downloadAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.downloadAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:6
+1
+URL: null
+58  //To donwload the files
+59  @PostMapping("/download")
+60  public ResponseEntity<byte[]> downloadAscii(
+61  @Valid @RequestBody AsciiFileRequest request) {
+62 
+63  return asciiFileService.downloadAscii(request);
+64  }
+Sink Details
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: downloadAscii()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:149
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+146  @Override
+147  public ResponseEntity<byte[]> downloadAscii(AsciiFileRequest request) {
+148  try {
+149  AsciiMaster master = asciiMasterRepository.findById(request.getId())
+150  .orElseThrow(() -> new IllegalArgumentException("Invalid ASCII ID"));
+151 
+152  String hdfsPath = buildFilePath(master, request)
