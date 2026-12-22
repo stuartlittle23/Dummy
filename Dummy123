@@ -1,1 +1,95 @@
+package com.fincore.ReportService.security;
+
+import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.Path;
+
+import java.io.IOException;
+
+public final class SanitizeUtil {
+
+    public static final String ALLOWED_CHARS =
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-(). ";
+    public static final String ALLOWED_DIGITS = "0123456789";
+
+    private SanitizeUtil() {
+    }
+
+    public static String sanitizeSegment(String value, String fieldName) {
+        if (value == null || value.isEmpty() || value.contains("..")) {
+            throw new IllegalArgumentException("Invalid characters in " + fieldName);
+        }
+        StringBuilder clean = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            int idx = ALLOWED_CHARS.indexOf(c);
+            if (idx < 0) {
+                throw new IllegalArgumentException("Invalid character in " + fieldName);
+            }
+            clean.append(ALLOWED_CHARS.charAt(idx));
+        }
+        return clean.toString();
+    }
+
+    public static String sanitizeDigits(Object rawValue, String fieldName) {
+        if (rawValue == null) {
+            throw new IllegalArgumentException(fieldName + " cannot be null");
+        }
+        String str = rawValue.toString().trim();
+        if (str.isEmpty()) {
+            throw new IllegalArgumentException(fieldName + " cannot be empty");
+        }
+        StringBuilder clean = new StringBuilder(str.length());
+        for (int i = 0; i < str.length(); i++) {
+            char c = str.charAt(i);
+            int idx = ALLOWED_DIGITS.indexOf(c);
+            if (idx < 0) {
+                throw new IllegalArgumentException("Invalid digit in " + fieldName);
+            }
+            clean.append(ALLOWED_DIGITS.charAt(idx));
+        }
+        return clean.toString();
+    }
+
+    public static Path resolveHdfsChild(FileSystem fs, Path baseDir, String... segments) throws IOException {
+        Path base = fs.makeQualified(baseDir);
+        String basePath = base.toUri().getPath().replaceAll("/+$", "");
+
+        Path current = base;
+        for (String seg : segments) {
+            String cleanSeg = sanitizeSegment(seg, "path segment");
+            current = new Path(current, cleanSeg);
+        }
+
+        Path resolved = fs.makeQualified(current);
+        String resolvedPath = resolved.toUri().getPath().replaceAll("/+$", "");
+        if (!resolvedPath.startsWith(basePath + "/")) {
+            throw new SecurityException("Path traversal attempt detected.");
+        }
+        return resolved;
+    }
+}
+
+
+
+
+
+import com.fincore.ReportService.security.SanitizeUtil;
+
+
+
+String runId = SanitizeUtil.sanitizeDigits(parameters.getRunId(), "runId");
+String reportName = jasperTemplateRegistry.getAllReportNames().stream()
+        .filter(name -> name.equals(parameters.getReportType()))
+        .findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("Invalid Report type"));
+reportName = SanitizeUtil.sanitizeSegment(reportName, "reportType");
+String safeFormattedDate = SanitizeUtil.sanitizeSegment(formattedDate, "formattedDate");
+
+
+
+
+String cleanBaseName = SanitizeUtil.sanitizeSegment(fileBaseName, "fileBaseName");
+Path outputPath = SanitizeUtil.resolveHdfsChild(hdfsFileSystem, reportDir, cleanBaseName + format.ext());
+
+
 
