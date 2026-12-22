@@ -1,1 +1,25 @@
+public static Long requirePositiveId(Long id, String fieldName) {
+    if (id == null || id <= 0) {
+        throw new IllegalArgumentException("Invalid " + fieldName);
+    }
+    return id;
+}
 
+
+
+
+
+
+
+// Before findById:
+Long id = SanitizeUtil.requirePositiveId(request.getId(), "asciiId");
+String currentUser = SecurityContextHolder.getContext().getAuthentication().getName(); // or tenantId/branchCode
+
+// Replace unscoped findById on user/tenant-owned AsciiMaster (lines 85 & 149):
+AsciiMaster master = asciiMasterRepository
+        .findByIdAndCreatedBy(id, currentUser) // use your actual owner/tenant column
+        .orElseThrow(() -> new AccessDeniedException("Not authorized for ASCII ID"));
+
+// Lines 253 & 275 (AsciiConfig / AsciiConfigTb):
+// - If tenant/branch-scoped: add AndTenantId / AndBranchCode to repository query.
+// - If global config: add @PreAuthorize on controller/service; audit/suppress in Fortify if still flagged.
