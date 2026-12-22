@@ -1,1 +1,234 @@
-
+Access Control: Database
+SCA
+7
+7
+WebInspect
+0
+0
+SecurityScope
+Total
+0
+0
+7
+7
+High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 275 
+(Access Control: Database)
+High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Dec 21, 2026, 7:21 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+7
+Dec 21, 2026, 7:21 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+8
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 275 
+(Access Control: Database) High
+Source Details
+Source: viewAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.viewAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:4
+8
+URL: null
+45  // To view the files
+46  @PostMapping("/view")
+47  public ResponseEntity<ApiResponse<AsciiFileResponse>> viewAscii(
+48  @Valid @RequestBody AsciiFileRequest request) {
+49 
+50  AsciiFileResponse response =
+51  asciiFileService.viewAscii(request);
+Sink Details
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: buildFilePath()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:275
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+272  }
+273  else if (request.getId() >= 105 && request.getId() <= 107) {
+274 
+275  AsciiConfigTb configTb = asciiConfigTbRepository.findById(request.getId())
+276  .orElseThrow(() ->
+277  new IllegalArgumentException("ASCII Config TB not found"));
+278 
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 253 
+(Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: viewAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.viewAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:4
+8
+URL: null
+45  // To view the files
+46  @PostMapping("/view")
+Dec 21, 2026, 7:21 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+9
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 253 
+(Access Control: Database) High
+47  public ResponseEntity<ApiResponse<AsciiFileResponse>> viewAscii(
+48  @Valid @RequestBody AsciiFileRequest request) {
+49 
+50  AsciiFileResponse response =
+51  asciiFileService.viewAscii(request);
+Sink Details
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: buildFilePath()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:253
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+250 
+251  if (request.getId() >= 101 && request.getId() <= 104) {
+252 
+253  AsciiConfig config = asciiConfigRepository.findById(request.getId())
+254  .orElseThrow(() ->
+255  new IllegalArgumentException("ASCII Config not found"));
+256 
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 85 
+(Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: viewAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.viewAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:4
+8
+URL: null
+45  // To view the files
+46  @PostMapping("/view")
+47  public ResponseEntity<ApiResponse<AsciiFileResponse>> viewAscii(
+48  @Valid @RequestBody AsciiFileRequest request) {
+49 
+50  AsciiFileResponse response =
+51  asciiFileService.viewAscii(request);
+Sink Details
+Dec 21, 2026, 7:21 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+10
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 85 
+(Access Control: Database) High
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: viewAscii()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:85
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+82  try {
+83 
+84  AsciiMaster master =
+85  asciiMasterRepository.findById(request.getId())
+86  .orElseThrow(() ->
+87  new IllegalArgumentException("Invalid ASCII ID"));
+88 
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 275 
+(Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: downloadAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.downloadAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:6
+1
+URL: null
+58  //To donwload the files
+59  @PostMapping("/download")
+60  public ResponseEntity<byte[]> downloadAscii(
+61  @Valid @RequestBody AsciiFileRequest request) {
+62 
+63  return asciiFileService.downloadAscii(request);
+64  }
+Sink Details
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: buildFilePath()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:275
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+272  }
+273  else if (request.getId() >= 105 && request.getId() <= 107) {
+274 
+275  AsciiConfigTb configTb = asciiConfigTbRepository.findById(request.getId())
+Dec 21, 2026, 7:21 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+11
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 275 
+(Access Control: Database) High
+276  .orElseThrow(() ->
+277  new IllegalArgumentException("ASCII Config TB not found"));
+278 
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 253 
+(Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: downloadAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.downloadAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:6
+1
+URL: null
+58  //To donwload the files
+59  @PostMapping("/download")
+60  public ResponseEntity<byte[]> downloadAscii(
+61  @Valid @RequestBody AsciiFileRequest request) {
+62 
+63  return asciiFileService.downloadAscii(request);
+64  }
+Sink Details
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: buildFilePath()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:253
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+250 
+251  if (request.getId() >= 101 && request.getId() <= 104) {
+252 
+253  AsciiConfig config = asciiConfigRepository.findById(request.getId())
+254  .orElseThrow(() ->
+255  new IllegalArgumentException("ASCII Config not found"));
+256 
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 149 
+(Access Control: Database) High
+Issue Details
+Dec 21, 2026, 7:21 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+12
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java, line 149 
+(Access Control: Database) High
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: downloadAscii(0)
+From: com.fincore.ReportService.controller.AsciiFileController.downloadAscii
+File: src/main/java/com/fincore/ReportService/controller/AsciiFileController.java:6
+1
+URL: null
+58  //To donwload the files
+59  @PostMapping("/download")
+60  public ResponseEntity<byte[]> downloadAscii(
+61  @Valid @RequestBody AsciiFileRequest request) {
+62 
+63  return asciiFileService.downloadAscii(request);
+64  }
+Sink Details
+Sink: org.springframework.data.repository.CrudRepository.findById()
+Enclosing Method: downloadAscii()
+File: src/main/java/com/fincore/ReportService/service/AsciiFileServiceImpl.java:149
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+146  @Override
+147  public ResponseEntity<byte[]> downloadAscii(AsciiFileRequest request) {
+148  try {
+149  AsciiMaster master = asciiMasterRepository.findById(request.getId())
+150  .orElseThrow(() -> new IllegalArgumentException("Invalid ASCII ID"));
+151 
+152  String hdfsPath = buildFilePath(master, request)
