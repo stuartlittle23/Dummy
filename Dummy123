@@ -203,7 +203,19 @@ public enum ReportDownloadFormat {
 
 
 
+: Secured POST /api/reports/download
 
+2026-12-22 12:19:16.013 INFO  [http-nio-9005-exec-9] c.f.R.c.ReportController: Received request to download report from HDFS for this criteria: ReportDownloadRequest(fileName=balance_compare_report, date=2026-10-08, branchCode=null, runId=null, format=null)
+
+2026-12-22 12:19:16.016 ERROR [http-nio-9005-exec-9] c.f.R.e.GlobalExceptionHandler: Illegal argument or state: Report format must not be blank
+
+{"@timestamp":"2026-12-22T17:49:16.01693557+05:30","level":"ERROR","service":"ReportService","traceId":"6067adfe-50da-4df6-8570-64285806e46c","userId":"v1015698","clientIp":"10.0.19.37","apiPath":"/api/reports/download","class":"c.f.R.exception.GlobalExceptionHandler","message":"Illegal argument or state: Report format must not be blank","stack_trace":""}
+
+2026-12-22 12:19:16.017 INFO  [http-nio-9005-exec-9] c.f.c.l.MdcLoggingFilter: API Execution Completed - Method: POST | URL: https://fincore.sbi/api/reports/download | Status: 400
+
+{"@timestamp":"2026-12-22T17:49:16.017952215+05:30","level":"INFO","service":"ReportService","traceId":"6067adfe-50da-4df6-8570-64285806e46c","userId":"v1015698","clientIp":"10.0.19.37","apiPath":"/api/reports/download","class":"c.f.c.logging.MdcLoggingFilter","message":"API Execution Completed - Method: POST | URL: https://fincore.sbi/api/reports/download | Status: 400","stack_trace":""}
+
+ 
 
 
 
