@@ -1,458 +1,1011 @@
-package com.fincore.ReportService.service;
-
-import com.fincore.ReportService.attachment.dto.AttachmentMeta;
-import com.fincore.ReportService.attachment.dto.AttachmentReference;
-import com.fincore.ReportService.config.JasperTemplateRegistry;
-import com.fincore.ReportService.dto.*;
-import com.fincore.ReportService.exception.HdfsConnectionException;
-import com.fincore.ReportService.exception.ReportProcessingException;
-import com.fincore.ReportService.exception.ResourceNotFoundException;
-import com.fincore.ReportService.model.AppConfig;
-import com.fincore.ReportService.model.ReportType;
-import com.fincore.ReportService.report.ReportConfiguration;
-import com.fincore.ReportService.repository.AppConfigRepository;
-import com.fincore.ReportService.repository.ReportTypeRepository;
-import com.fincore.ReportService.util.Constants;
-import com.fincore.ReportService.util.FormatStatus;
-import com.fincore.ReportService.util.ReportDownloadFormat;
-
-import lombok.extern.slf4j.Slf4j;
-import com.fincore.ReportService.util.ReportFormat;
-import com.fincore.commonutilities.buisnessobject.ControlDateService;
-
-import net.sf.jasperreports.engine.*;
-import net.sf.jasperreports.engine.export.JRCsvExporter;
-import net.sf.jasperreports.engine.export.ooxml.JRXlsxExporter;
-import net.sf.jasperreports.export.SimpleCsvExporterConfiguration;
-import net.sf.jasperreports.export.SimpleExporterInput;
-import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
-import net.sf.jasperreports.export.SimpleWriterExporterOutput;
-import org.apache.hadoop.fs.*;
-import org.apache.hadoop.fs.FileSystem;
-import org.apache.hadoop.io.IOUtils;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.PropertySource;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.ResourceLoader;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.http.MediaType;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.FileCopyUtils;
-import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
-import org.springframework.core.io.Resource;
-import tools.jackson.databind.json.JsonMapper;
-
-import javax.sql.DataSource;
-import java.io.*;
-import java.nio.file.Files;
-import java.sql.Connection;
-import java.sql.SQLException;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Collectors;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipException;
-import java.util.zip.ZipOutputStream;
-
-import java.util.Base64;
-
-import com.fincore.ReportService.dto.AttachmentDownloadRequest;
-import tools.jackson.core.type.TypeReference;
-
-import java.util.regex.Pattern;
-
-@Service
-@Slf4j
-@PropertySource("classpath:jasper-reports.properties")
-public class ReportServiceImpl implements ReportService {
-
-    private static final int BUFFER_SIZE = 32 * 1024;
-    private static final Set<String> ALREADY_COMPRESSED_EXTS = Set.of("pdf", "xlsx", "xls", "zip", "gz", "png", "jpg",
-            "jpeg");
-    private final ReportTypeRepository reportTypeRepository;
-    private final String reportsBasePath;
-    private final AppConfigRepository appConfigRepository;
-    private final NotificationWriterService notificationWriterService;
-    private final FileSystem hdfsFileSystem;
-    private final String tempReportsBasepath;
-    private final ControlDateService controlDateService;
-    private final JsonMapper jsonMapper;
-    private final TypeReference<HashMap<String, String>> mapRef = new TypeReference<>() {
-    };
-
-    // ================= Redis Template for Progress ===================
-    private final RedisTemplate<String, TaskProgressDto> redisTemplate;
-    private final String REPORTS_START_DATE_KEY = "REPORTS_START_DATE";
-
-
-    private static final Pattern ATTACHMENT_PATTERN = Pattern.compile("^[A-Za-z0-9._-]{1,100}$");
-
-    @Autowired
-    private DataSource dataSource;
-
-
-    @Value("${notification.progress.topic}")
-    private String progressTopic;
-
-    @Autowired
-    private ResourceLoader resourceLoader;
-
-    @Autowired
-    private ReportPathBuilderService reportPathBuilderService;
-
-
-    @Autowired
-    private JasperTemplateRegistry jasperTemplateRegistry;
-
-    @Autowired
-    private ReportConfiguration reportConfiguration;
-
-    public ReportServiceImpl(ReportTypeRepository reportTypeRepository,
-                             @Value("${glif.base-path.reports}") String basePath,
-                             AppConfigRepository appConfigRepository,
-                             NotificationWriterService notificationWriterService,
-                             FileSystem hdfsFileSystem,
-                             @Qualifier("progressRedisTemplate") RedisTemplate<String, TaskProgressDto> redisTemplate,
-                             @Value("${glif.base-path.temp-reports}") String tempReportsBasepath,
-                             ControlDateService controlDateService, JsonMapper jsonMapper) {
-        this.reportTypeRepository = reportTypeRepository;
-        this.reportsBasePath = basePath;
-        this.appConfigRepository = appConfigRepository;
-        this.notificationWriterService = notificationWriterService;
-        this.hdfsFileSystem = hdfsFileSystem;
-        this.redisTemplate = redisTemplate;
-        this.tempReportsBasepath = tempReportsBasepath;
-        this.controlDateService = controlDateService;
-        this.jsonMapper = jsonMapper;
-    }
-
-  
-    @Override
-    public List<ReportTypeDto> getReportTypes(int roleId, String moduleType) {
-        if (moduleType == null || moduleType.isBlank()) {
-            throw new IllegalArgumentException("Module Type can not be empty.");
-        }
-       
-        LocalDate startDate = getStartDateFromAppConfig();
-
-        if (Constants.BRANCH_WISE.equalsIgnoreCase(moduleType)) {
-            return reportTypeRepository.findBranchWiseReports(roleId).stream()
-                    .map(reportType -> new ReportTypeDto(reportType.getReportName(), reportType.getFileName(),
-                            startDate, reportType.getReportDescription()))
-                    .collect(Collectors.toList());
-        }
-
-        return reportTypeRepository.findByRoleId(roleId).stream()
-                .map(reportType -> new ReportTypeDto(reportType.getReportName(), reportType.getFileName(), startDate, reportType.getReportDescription()))
-                .collect(Collectors.toList());
-    }
-
-    @Override
-    public List<ReportTypeDto> getAdhocReportTypes(int roleId) {
-        LocalDate startDate = getStartDateFromAppConfig();
-        return reportTypeRepository.findAdhocReportByRoleId(roleId).stream()
-                .map(reportType -> new ReportTypeDto(reportType.getReportName(), reportType.getFileName(), startDate, reportType.getReportDescription()))
-                .collect(Collectors.toList());
-    }
-
-    // ----------------------------------------------------------------------------------
-    // 1. DOWNLOAD STREAM WITH PROGRESS
-    // ----------------------------------------------------------------------------------
-    @Transactional
-    @Override
-    public ReportStreamResponse downloadReportStream(
-            String fileName,
-            LocalDate date,
-            int userRoleId,
+private ReportStreamResponse streamReport(
+            Path searchDirectory,
+            String taskId,
             String userId,
-            String branchCode,
-            String format) {
+            String searchPattern,
+            String reportDisplayName,
+            LocalDate date,
+            String fileName,
+            String formattedDate,
+            ReportDownloadFormat downloadFormat) {
 
-        // 1. Validate requested download format
-        ReportDownloadFormat downloadFormat =
-                ReportDownloadFormat.from(format);
+        /*
+         * Locate and validate the HDFS files BEFORE creating
+         * StreamingResponseBody.
+         *
+         * This is important because errors here can still be
+         * handled by GlobalExceptionHandler.
+         */
+        FileStatus[] fileStatuses = findReportFiles(
+                searchDirectory,
+                searchPattern,
+                downloadFormat);
 
-        // 2. Authorization Check
-        ReportType reportType =
-                reportTypeRepository
-                        .findByFileNameAndRoles_roleId(fileName, userRoleId)
-                        .orElseThrow(() -> {
+        /*
+         * ZIP can contain multiple files.
+         *
+         * XLSX / PSV / PDF must resolve to exactly one file.
+         */
+        if (downloadFormat != ReportDownloadFormat.ZIP
+                && fileStatuses.length != 1) {
 
-                            log.warn(
-                                    "Access Denied: User {} -> Report {}",
-                                    userId,
-                                    fileName
-                            );
+            log.error(
+                    "Expected exactly one {} file but found {}. pattern={}",
+                    downloadFormat.getExtension().toUpperCase(),
+                    fileStatuses.length,
+                    searchPattern);
 
-                            sendNotification(
-                                    userId,
-                                    "Access Denied for report: " + fileName,
-                                    "/glif-reports",
-                                    fileName + "_" + date
-                            );
+            throw new ReportProcessingException(
+                    "Multiple "
+                            + downloadFormat.getExtension().toUpperCase()
+                            + " report files were found for the requested criteria.");
+        }
 
-                            return new AccessDeniedException(
-                                    "Access Denied for report: " + fileName
-                            );
-                        });
+        String downloadName = fileName
+                + "_"
+                + formattedDate
+                + "."
+                + downloadFormat.getExtension();
+
+        StreamingResponseBody streamingBody = outputStream -> {
+
+            try {
+
+                if (downloadFormat == ReportDownloadFormat.ZIP) {
+
+                    streamAsZip(
+                            fileStatuses,
+                            outputStream,
+                            taskId,
+                            userId);
+
+                } else {
+
+                    streamSingleFile(
+                            fileStatuses[0],
+                            outputStream,
+                            taskId,
+                            userId);
+                }
+
+                // Only send 100% after complete streaming
+                sendProgress(
+                        taskId,
+                        userId,
+                        100,
+                        "Download Complete",
+                        "COMPLETED");
+
+                AttachmentReference attachment = new AttachmentReference();
+                attachment.setAttachmentId(searchPattern);
+                attachment.setAttachmentType(reportDisplayName);
+                attachment.setFileName(fileName);
+                attachment.setFormat(downloadFormat.getExtension());
+
+                sendNotification(
+                        userId,
+                        reportDisplayName
+                                + " downloaded successfully.",
+                        "/glif-reports",
+                        fileName + "_" + date, List.of(attachment));
+
+            } catch (IOException e) {
+
+                /*
+                 * At this point the HTTP response may already
+                 * have started. GlobalExceptionHandler cannot
+                 * reliably convert this into a JSON 503 response.
+                 *
+                 * Log + notify + terminate the stream.
+                 */
+                log.error(
+                        "Streaming error while downloading report. " +
+                                "fileName={}, format={}, userId={}",
+                        fileName,
+                        downloadFormat.getExtension(),
+                        userId,
+                        e);
+
+                sendNotification(
+                        userId,
+                        "Report download failed due to a file streaming or connection error. Please try again.",
+                        "/glif-reports",
+                        fileName + "_" + date);
+            }
+        };
+
+        return new ReportStreamResponse(
+                downloadName,
+                downloadFormat.getContentType(),
+                streamingBody);
+    }
+
+    private FileStatus[] findReportFiles(
+            Path searchDirectory,
+            String searchPattern,
+            ReportDownloadFormat downloadFormat) {
+
+        try {
+
+            /*
+             * Check the report directory first.
+             */
+            if (!hdfsFileSystem.exists(searchDirectory)) {
+
+                log.warn(
+                        "Report directory not found in HDFS: {}",
+                        searchDirectory
+                );
+
+                throw new ResourceNotFoundException(
+                        "Reports directory not found for the requested date."
+                );
+            }
+
+            String globPattern;
+
+            if (downloadFormat == ReportDownloadFormat.ZIP) {
+
+                /*
+                 * ZIP:
+                 * Existing behavior - collect all matching files.
+                 */
+                globPattern = searchPattern + "*";
+
+            } else {
+
+                /*
+                 * Direct download:
+                 *
+                 * XLSX -> *.xlsx
+                 * PSV  -> *.psv
+                 * PDF  -> *.pdf
+                 */
+                globPattern =
+                        searchPattern
+                                + "*."
+                                + downloadFormat.getExtension();
+            }
+
+            Path globPath =
+                    new Path(
+                            searchDirectory,
+                            globPattern
+                    );
+
+            log.info(
+                    "Searching HDFS for report files: {}",
+                    globPath
+            );
+
+            FileStatus[] fileStatuses =
+                    hdfsFileSystem.globStatus(globPath);
+
+            /*
+             * Filter out directories.
+             */
+            if (fileStatuses != null) {
+
+                fileStatuses =
+                        Arrays.stream(fileStatuses)
+                                .filter(FileStatus::isFile)
+                                .toArray(FileStatus[]::new);
+            }
+
+            if (fileStatuses == null
+                    || fileStatuses.length == 0) {
+
+                throw new ResourceNotFoundException(
+                        "No "
+                                + downloadFormat
+                                .getExtension()
+                                .toUpperCase()
+                                + " report is available for the requested criteria."
+                );
+            }
+
+            log.info(
+                    "Found {} {} report file(s) in HDFS.",
+                    fileStatuses.length,
+                    downloadFormat.getExtension().toUpperCase()
+            );
+
+            return fileStatuses;
+
+        } catch (ResourceNotFoundException e) {
+
+            throw e;
+
+        } catch (IOException e) {
+
+            log.error(
+                    "Unable to access HDFS while searching for report. " +
+                            "directory={}, pattern={}, format={}",
+                    searchDirectory,
+                    searchPattern,
+                    downloadFormat.getExtension(),
+                    e
+            );
+
+            throw new HdfsConnectionException(
+                    "Unable to access HDFS while searching for the report.",
+                    e
+            );
+        }
+    }
+
+    private void streamAsZip(
+            FileStatus[] fileStatuses,
+            OutputStream outputStream,
+            String taskId,
+            String userId) throws IOException {
+
+        long totalSize = Arrays.stream(fileStatuses)
+                .mapToLong(FileStatus::getLen)
+                .sum();
+
+        if (totalSize <= 0) {
+
+            throw new ResourceNotFoundException(
+                    "The requested report files are empty.");
+        }
+
+        AtomicLong globalBytesRead = new AtomicLong(0);
+
+        try (ZipOutputStream zipOut = new ZipOutputStream(outputStream)) {
+
+            for (FileStatus status : fileStatuses) {
+
+                Path filePath = status.getPath();
+
+                String actualFileName = filePath.getName();
+
+                log.info(
+                        "Adding HDFS file to ZIP: {}",
+                        filePath);
+
+                sendProgress(
+                        taskId,
+                        userId,
+                        0,
+                        "Starting download...",
+                        "PROCESSING");
+
+                zipOut.putNextEntry(
+                        new ZipEntry(actualFileName));
+
+                try (FSDataInputStream hdfsStream = hdfsFileSystem.open(filePath)) {
+
+                    streamWithProgress(
+                            hdfsStream,
+                            zipOut,
+                            globalBytesRead,
+                            totalSize,
+                            taskId,
+                            userId);
+
+                } finally {
+
+                    zipOut.closeEntry();
+                }
+
+                log.info(
+                        "Streamed file {} into ZIP response.",
+                        actualFileName);
+            }
+        }
+    }
+
+    private void streamSingleFile(
+            FileStatus fileStatus,
+            OutputStream outputStream,
+            String taskId,
+            String userId) throws IOException {
+
+        Path filePath = fileStatus.getPath();
+
+        long fileSize = fileStatus.getLen();
 
         log.info(
-                "Fetched report from DB: {}",
-                reportType.getReportName()
-        );
+                "Streaming report directly from HDFS: {}",
+                filePath);
 
-        // Human-readable report name
-        String reportDisplayName =
-                reportType.getReportName();
-
-        // 3. Build existing report path
-        ReportPath reportPath =
-                reportPathBuilderService.buildReportPath(
-                        reportType,
-                        date,
-                        branchCode
-                );
-
-        // 4. Construct task ID
-        String safeReportName =
-                reportDisplayName
-                        .replaceAll("[^a-zA-Z0-9]", "_")
-                        .toLowerCase();
-
-        String safeDate =
-                date.format(
-                        DateTimeFormatter.ofPattern("yyyyMMdd")
-                );
-
-        String taskId =
-                String.format(
-                        "%s_%s_%d",
-                        safeReportName,
-                        safeDate,
-                        System.currentTimeMillis()
-                );
-
-        // 5. Existing path information
-        String formattedDate =
-                date.format(DateTimeFormatter.ISO_LOCAL_DATE);
-
-        Path searchDirectory =
-                reportPath.searchDirectory();
-
-        String searchPattern =
-                reportPath.searchPattern();
-
-        log.info(
-                "Preparing report download. report={}, date={}, format={}, directory={}, pattern={}",
-                fileName,
-                date,
-                downloadFormat.getExtension(),
-                searchDirectory,
-                searchPattern
-        );
-
-        // 6. Stream requested format
-        return streamReport(
-                searchDirectory,
+        sendProgress(
                 taskId,
                 userId,
-                searchPattern,
-                reportDisplayName,
-                date,
-                fileName,
-                formattedDate,
-                downloadFormat
-        );
+                0,
+                "Starting download...",
+                "PROCESSING");
+
+        AtomicLong bytesRead = new AtomicLong(0);
+
+        try (FSDataInputStream hdfsStream = hdfsFileSystem.open(filePath)) {
+
+            streamWithProgress(
+                    hdfsStream,
+                    outputStream,
+                    bytesRead,
+                    fileSize,
+                    taskId,
+                    userId);
+        }
     }
 
-    // ----------------------------------------------------------------------------------
-    // 2. CREATE REPORT WITH PROGRESS
-    // ----------------------------------------------------------------------------------
-    @Override
-    public Map<String, String> createReports(ReportCreationDto parameters, String userId) throws IOException {
-        Map<String, String> reportStat = new HashMap<>();
-        String taskId = "gen_" + System.currentTimeMillis();
+    private void streamWithProgress(
+            InputStream inputStream,
+            OutputStream outputStream,
+            AtomicLong totalBytesRead,
+            long totalSize,
+            String taskId,
+            String userId) throws IOException {
 
-        LocalDate reportDate = LocalDate.parse(parameters.getDate(), DateTimeFormatter.ofPattern("dd-MM-yyyy"));
-        String jasperFormattedDate = reportDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        String formattedDate = reportDate.format(DateTimeFormatter.ISO_LOCAL_DATE);
-        String datePrefix = reportDate.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
-        Path reportDir = new Path(reportsBasePath, formattedDate);
+        byte[] buffer = new byte[BUFFER_SIZE];
 
-        Set<String> reportList = jasperTemplateRegistry.getAllReportNames();
-        if (reportList.isEmpty()) {
-            throw new ResourceNotFoundException("Failed to create reports");
+        int bytesRead;
+        int lastPercent = 0;
+
+        while ((bytesRead = inputStream.read(buffer)) != -1) {
+
+            outputStream.write(
+                    buffer,
+                    0,
+                    bytesRead);
+
+            long currentTotal = totalBytesRead.addAndGet(bytesRead);
+
+            int percent = totalSize > 0
+                    ? (int) ((currentTotal * 100) / totalSize)
+                    : 0;
+
+            /*
+             * 100% is reserved for the final completion event.
+             */
+            if (percent > 99) {
+                percent = 99;
+            }
+
+            /*
+             * Send progress every 5%.
+             */
+            if (percent >= lastPercent + 5) {
+
+                sendProgress(
+                        taskId,
+                        userId,
+                        percent,
+                        "Downloading... " + percent + "%",
+                        "PROCESSING");
+
+                lastPercent = percent;
+            }
+        }
+    }
+
+
+    private void sendProgress(String taskId, String userId, int percent, String msg, String status) {
+        try {
+            TaskProgressDto dto = TaskProgressDto.builder()
+                    .taskId(taskId)
+                    .userId(userId)
+                    .percentage(percent)
+                    .message(msg)
+                    .status(status)
+                    .build();
+            redisTemplate.convertAndSend(progressTopic, dto);
+        } catch (Exception e) {
+            log.warn("Redis notification failed: {}", e.getMessage());
+        }
+    }
+
+    private void sendNotification(String userId, String message, String url, String aggregateId) {
+        try {
+            notificationWriterService.createNotification(userId, null, message, url, aggregateId, "ReportService");
+        } catch (Exception e) {
+            log.warn("Persistent notification failed: {}", e.getMessage());
+        }
+    }
+
+    private void sendNotification(String userId, String message, String url, String aggregateId, List<AttachmentReference> attachments) {
+        try {
+            notificationWriterService.createNotification(userId, null, message, url, aggregateId, "ReportService", attachments);
+        } catch (Exception e) {
+            log.warn("Persistent notification failed: {}", e.getMessage());
+        }
+    }
+
+    private LocalDate getStartDateFromAppConfig() {
+        return appConfigRepository.findByConfigKey(REPORTS_START_DATE_KEY)
+                .map(AppConfig::getConfigValue)
+                .map(LocalDate::parse)
+                .orElseThrow(() -> new ResourceNotFoundException("Configuration missing: " + REPORTS_START_DATE_KEY));
+    }
+
+    public ReportGenerationResponseDTO generateReports(ReportGenerationDTO parameters) throws IOException {
+
+        ReportGenerationResponseDTO reportGenerationResponseDTO = new ReportGenerationResponseDTO();
+        reportGenerationResponseDTO.setProcessRunId(parameters.getProcessRunId());
+        reportGenerationResponseDTO.setRunId(parameters.getRunId());
+        reportGenerationResponseDTO.setStageId(parameters.getStageId());
+        LocalDate reportDate = parameters.getDate();
+
+
+        if (reportDate == null) {
+            reportDate = controlDateService.getEtlDate();
         }
 
+        reportGenerationResponseDTO.setDate(reportDate);
+        String formattedDate = reportDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+        String jasperFormattedDate = reportDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String datePrefix = reportDate.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
+        String runId = String.valueOf(parameters.getRunId());
+        String reportName = parameters.getReportType();
+
+        if (!(runId != null && runId.matches("-?\\d+"))) {
+            throw new IllegalArgumentException("Invalid Run ID");
+        }
+        Path dateDir = new Path(tempReportsBasepath, formattedDate);
+        Path reportDir = new Path(dateDir, runId);
+
+        if (!jasperTemplateRegistry.getAllReportNames().contains(reportName)) {
+            throw new IllegalArgumentException("Invalid Report type");
+        }
+        // jasperTemplateRegistry.getReport(reportName).getName() to skip path manipulation issue
+
+
+        Path mainReportDir = new Path(new Path(reportsBasePath, formattedDate), reportName);
         try {
             if (!hdfsFileSystem.exists(reportDir)) {
                 hdfsFileSystem.mkdirs(reportDir);
             }
+            if (!hdfsFileSystem.exists(mainReportDir)) {
+                hdfsFileSystem.mkdirs(mainReportDir);
+            }
         } catch (IOException e) {
-            throw new IOException("Unable to create folder in hdfs");
+            throw new IOException("Failed to Create Folder in HDFS " + e.getMessage());
         }
-
-        log.info("Report List : {}", reportList);
-        int totalReports = reportList.size();
-        int processedCount = 0;
-
-        sendProgress(taskId, userId, 0, "Starting report generation...", "PROCESSING");
         String logoPath = null;
         try {
-            logoPath = new ClassPathResource("images/logo.png").getFile().getAbsolutePath();
+            // logoPath = new
+            // ClassPathResource("images/logo.png").getFile().getAbsolutePath();
+            logoPath = extractLogoToTemp();
+        } catch (ResourceNotFoundException e) {
+            log.warn("Logo not found");
+        }
+        try (Connection connection = dataSource.getConnection()) {
+            reportGenerationResponseDTO.setReportName(reportName);
+            reportGenerationResponseDTO.setRunId(parameters.getRunId());
+            reportGenerationResponseDTO.setExtensions(new ArrayList<>());
+            StringBuilder status = new StringBuilder();
+            String fileBaseName = reportName + "_" + datePrefix + "_" + "run" + "_" + runId;
+            String fileNamePrefix = reportName + "_" + datePrefix.formatted(DateTimeFormatter.ofPattern("ddMMyyyy"));
+            try {
+
+                JasperReport jasperReport = jasperTemplateRegistry.getReport(parameters.getReportType());
+                Map<String, Object> reportParams = new HashMap<>();
+                reportParams.put("imagePath", logoPath);
+                reportParams.put("date", jasperFormattedDate);
+                log.info("Started Filling Jasper for {} Report", parameters.getReportType());
+                JasperPrint jasperPrint = JasperFillManager.fillReport(jasperReport, reportParams, connection);
+                log.info("Completed Jasper Fill  for {} Report", parameters.getReportType());
+                Map<ReportFormat, FormatStatus> formatResults = new LinkedHashMap<>();
+                Map<ReportFormat, String> formatErrors = new HashMap<>();
+                generateReportFile(ReportFormat.PDF, jasperPrint, reportDir, fileBaseName, hdfsFileSystem,
+                        formatResults, formatErrors);
+                generateReportFile(ReportFormat.EXCEL, jasperPrint, reportDir, fileBaseName, hdfsFileSystem,
+                        formatResults, formatErrors);
+                generateReportFile(ReportFormat.PSV, jasperPrint, reportDir, fileBaseName, hdfsFileSystem,
+                        formatResults, formatErrors);
+
+                //saving reports parallely in "/reports/date" path
+                generateReportFile(ReportFormat.PDF, jasperPrint, mainReportDir, fileNamePrefix, hdfsFileSystem,
+                        formatResults, formatErrors);
+                generateReportFile(ReportFormat.EXCEL, jasperPrint, mainReportDir, fileNamePrefix, hdfsFileSystem,
+                        formatResults, formatErrors);
+                generateReportFile(ReportFormat.PSV, jasperPrint, mainReportDir, fileNamePrefix, hdfsFileSystem,
+                        formatResults, formatErrors);
+
+
+                long successCount = formatResults.values()
+                        .stream()
+                        .filter(v -> v == FormatStatus.GENERATED)
+                        .count();
+                String finalStatus;
+                String remark;
+                if (successCount == 0) {
+                    finalStatus = Constants.FAILED;
+                    remark = "Failed to generate all report formats.";
+                } else if (successCount == formatResults.size()) {
+                    finalStatus = Constants.SUCCESS;
+                    remark = "All formats generated successfully.";
+                } else {
+                    finalStatus = Constants.PARTIAL_SUCCESS;
+                    remark = "Generated: " +
+                            formatResults.entrySet().stream()
+                                    .filter(e -> e.getValue() == FormatStatus.GENERATED)
+                                    .map(e -> e.getKey().name())
+                                    .toList()
+                            + ", Failed: " +
+                            formatErrors.keySet();
+                }
+
+                reportGenerationResponseDTO.setStatus(finalStatus);
+                reportGenerationResponseDTO.setRemark(remark);
+                reportGenerationResponseDTO.setFormatErrors(formatErrors);
+                reportGenerationResponseDTO.setFormatResults(formatResults);
+
+            } catch (IOException | JRException e) {
+                log.error("Error generating {}: {}", reportName, e.getMessage());
+            }
+
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        return reportGenerationResponseDTO;
+
+    }
+
+    public void generateReportFile(
+            ReportFormat format,
+            JasperPrint jasperPrint,
+            Path reportDir,
+            String fileBaseName,
+            FileSystem hdfsFileSystem,
+            Map<ReportFormat, FormatStatus> formatResults,
+            Map<ReportFormat, String> formatErrors
+
+    ) throws IOException {
+        log.info("Generating File {} with extension {} to place at {} ", fileBaseName, format, reportDir);
+        Path outputPath = new Path(reportDir, fileBaseName + format.ext());
+        try (FSDataOutputStream out = hdfsFileSystem.create(outputPath, true)) {
+            switch (format) {
+                case PDF -> {
+                    JasperExportManager
+                            .exportReportToPdfStream(jasperPrint, out);
+                }
+                case EXCEL -> {
+                    JRXlsxExporter exporter = new JRXlsxExporter();
+                    exporter.setExporterInput(
+                            new SimpleExporterInput(jasperPrint));
+                    exporter.setExporterOutput(
+                            new SimpleOutputStreamExporterOutput(out));
+                    exporter.exportReport();
+
+                }
+                case PSV -> {
+                    JRCsvExporter exporter = new JRCsvExporter();
+                    exporter.setExporterInput(
+                            new SimpleExporterInput(jasperPrint));
+                    exporter.setExporterOutput(
+                            new SimpleWriterExporterOutput(out));
+                    SimpleCsvExporterConfiguration config = new SimpleCsvExporterConfiguration();
+                    config.setFieldDelimiter("|");
+                    exporter.setConfiguration(config);
+                    exporter.exportReport();
+
+                }
+            }
+            formatResults.put(format, FormatStatus.GENERATED);
+        } catch (IOException | JRException e) {
+            formatResults.put(format, FormatStatus.FAILED);
+            formatErrors.put(format, e.getMessage());
+        }
+
+    }
+
+    private String extractLogoToTemp() {
+        try {
+            Resource resource = resourceLoader.getResource("classpath:/images/logo.png");
+            if (!resource.exists()) {
+                log.warn("Logo not found in classpath");
+                return null;
+            }
+            File tempFile = File.createTempFile("jasper-logo-", ".png");
+            tempFile.deleteOnExit();
+            try (InputStream in = resource.getInputStream();
+                 OutputStream out = new FileOutputStream(tempFile)) {
+                FileCopyUtils.copy(in, out);
+            }
+            return tempFile.getAbsolutePath();
+        } catch (ResourceNotFoundException | IOException e) {
+            log.error("Failed to extract logo", e);
+            return null;
+        }
+    }
+
+    public ReportBase64ResponseDTO generateReportBase64(
+            ReportBase64RequestDTO request) throws IOException {
+
+        ReportBase64ResponseDTO response = new ReportBase64ResponseDTO();
+
+        try {
+
+            if (request.getReportType() == null || request.getReportType().isBlank()) {
+                throw new IllegalArgumentException("Report type is mandatory");
+            }
+
+            LocalDate reportDate = request.getDate();
+
+            if (reportDate == null) {
+                reportDate = controlDateService.getEtlDate();
+            }
+
+            // JasperReports reportDetails = jasperReportTypeRepository.findByType(request.getReportType());
+
+            String reportName = request.getReportType();
+
+            if (reportName != null) {
+                response.setReportName(reportName);
+            }
+            response.setReportDate(reportDate);
+
+            JasperPrint jasperPrint = fillJasperReport(
+                    request.getReportType(),
+                    reportDate,
+                    request.getInputParams());
+
+            ByteArrayOutputStream pdfStream = new ByteArrayOutputStream();
+
+            JasperExportManager.exportReportToPdfStream(
+                    jasperPrint,
+                    pdfStream);
+
+            response.setPdfBase64(
+                    Base64.getEncoder().encodeToString(pdfStream.toByteArray()));
+
+            ByteArrayOutputStream excelStream = new ByteArrayOutputStream();
+
+            JRXlsxExporter exporter = new JRXlsxExporter();
+
+            exporter.setExporterInput(new SimpleExporterInput(jasperPrint));
+            exporter.setExporterOutput(new SimpleOutputStreamExporterOutput(excelStream));
+
+            exporter.exportReport();
+
+            response.setExcelBase64(
+                    Base64.getEncoder().encodeToString(excelStream.toByteArray()));
+
+            response.setStatus(Constants.SUCCESS);
+            response.setRemark("Report generated successfully");
+
+        } catch (JRException e) {
+
+            log.error("Jasper report generation error: {}", e.getMessage());
+
+            response.setStatus(Constants.FAILED);
+            response.setRemark("Error while generating report");
+
+        } catch (Exception e) {
+
+            log.error("Unexpected error during report generation", e);
+
+            response.setStatus(Constants.FAILED);
+            response.setRemark("Unexpected error occurred");
+        }
+
+        return response;
+    }
+
+    private JasperPrint fillJasperReport(
+            String reportType,
+            LocalDate reportDate,
+            Map<String, Object> inputParams) throws IOException {
+
+
+        String logoPath = null;
+        try {
+            logoPath = extractLogoToTemp();
         } catch (ResourceNotFoundException e) {
             log.warn("Logo not found");
         }
 
-        // Use a single connection for the batch, but handle failures gracefully
+
+        String formattedDate = reportDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+
         try (Connection connection = dataSource.getConnection()) {
-            for (String reportName : reportList) {
-                processedCount++;
+            JasperReport jasperReport = jasperTemplateRegistry.getReport(reportType);
+            Map<String, Object> reportParams = new HashMap<>();
+            log.info("Formatted Date :{}", formattedDate);
+            reportParams.put("date", formattedDate);
+            reportParams.put("imagePath", logoPath);
 
-//                 jasperFileName = jasperTemplateRegistry.getReport(reportName);
-
-                // Calculate base percentage for this report
-                int basePercent = (int) (((double) (processedCount - 1) / totalReports) * 100);
-                sendProgress(taskId, userId, basePercent, "Generating " + reportName + "...", "PROCESSING");
-                log.info("Generating report: {}", reportName);
-                StringBuilder status = new StringBuilder();
-                try {
-
-                    JasperReport jasperReport = jasperTemplateRegistry.getReport(reportName);
-                    Map<String, Object> reportParams = new HashMap<>();
-                    reportParams.put("imagePath", logoPath);
-                    reportParams.put("date", parameters.getDate());
-
-                    JasperPrint jasperPrint = JasperFillManager.fillReport(jasperReport, reportParams, connection);
-
-                    // --- PDF ---
-                    Path pdfPath = new Path(reportDir, reportName + "_" + datePrefix + ".pdf");
-                    try (FSDataOutputStream pdfOut = hdfsFileSystem.create(pdfPath, true)) {
-                        JasperExportManager.exportReportToPdfStream(jasperPrint, pdfOut);
-                        status.append("PDF generated");
-                    }
-
-                    // --- EXCEL ---
-                    Path xlsxPath = new Path(reportDir, reportName + "_" + datePrefix + ".xlsx");
-                    try (FSDataOutputStream xlsxOut = hdfsFileSystem.create(xlsxPath, true)) {
-                        JRXlsxExporter xlsxExporter = new JRXlsxExporter();
-                        xlsxExporter.setExporterInput(new SimpleExporterInput(jasperPrint));
-                        xlsxExporter.setExporterOutput(new SimpleOutputStreamExporterOutput(xlsxOut));
-                        xlsxExporter.exportReport();
-                        status.append(", Excel generated");
-                    }
-
-                    // --- PSV ---
-                    Path psvPath = new Path(reportDir, reportName + "_" + datePrefix + ".psv");
-                    try (FSDataOutputStream psvOut = hdfsFileSystem.create(psvPath, true)) {
-                        JRCsvExporter csvExporter = new JRCsvExporter();
-                        csvExporter.setExporterInput(new SimpleExporterInput(jasperPrint));
-                        csvExporter.setExporterOutput(new SimpleWriterExporterOutput(psvOut));
-                        SimpleCsvExporterConfiguration csvConfig = new SimpleCsvExporterConfiguration();
-                        csvConfig.setFieldDelimiter("|");
-                        csvExporter.setConfiguration(csvConfig);
-                        csvExporter.exportReport();
-                        status.append(", PSV generated");
-                    }
-
-                    reportStat.put(reportName, status.toString());
-                } catch (JRException e) {
-                    log.error("Unable to create report");
-                }
+            if (inputParams != null) {
+                reportParams.putAll(inputParams);
             }
-        } catch (SQLException e) {
-            log.error("Unable to fetch records from db");
-        }
 
-        sendProgress(taskId, userId, 100, "All reports generated.", "COMPLETED");
-        log.info("All reports generated.");
-        return reportStat;
+            log.info("Started Filling Jasper for {} Report", reportType);
+
+            JasperPrint jasperPrint = JasperFillManager.fillReport(
+                    jasperReport,
+                    reportParams,
+                    connection);
+
+            log.info("Completed Jasper Fill for {} Report", reportType);
+
+            return jasperPrint;
+
+        } catch (JRException e) {
+
+            log.error("Error filling Jasper report {}", reportType, e);
+
+            throw new RuntimeException(
+                    "Failed to generate report for type: " + reportType, e);
+        } catch (SQLException e) {
+
+            log.error("Database error while generating report {}", reportType, e);
+
+            throw new RuntimeException(
+                    "Database error during report generation", e);
+        }
     }
 
+    private ReportPath buildReportPath(AttachmentReference ref) {
+        String fileName = ref.getFileName();
+        if (ref.getAttachmentId() != null) {
+            String attachmentId = ref.getAttachmentId();
+            if (!ATTACHMENT_PATTERN.matcher(attachmentId).matches()) {
+                log.info("Invalid attachment Id");
+                throw new IllegalArgumentException("Invalid attachment Id");
+            }
 
-    /**
-     * UPDATED
-     * Handles report attachment retrieval from HDFS
-     * for Communication Service requests
-     */
+            String date = "";
+            if (attachmentId.length() >= fileName.length() + 8) {
+                date = attachmentId.substring(fileName.length() + 1, fileName.length() + 9);
+            } else {
+                throw new IllegalArgumentException("Invalid attachment Id");
+            }
 
-    @Override
-    public ReportStreamResponse downloadAttachments(
-            AttachmentDownloadRequest request) throws IOException {
+            String folderDate =
+                    date.substring(4, 8) + "-"
+                            + date.substring(2, 4) + "-"
+                            + date.substring(0, 2);
 
-        log.info("Attachment Download Request Received");
-        List<AttachmentReference> attachments = request.getAttachments();
-        String fileName;
-        StreamingResponseBody body;
+            String branchCode = null;
+            int lengthWithBranch = fileName.length() + 1 + date.length() + 1 + 5;
+            if (lengthWithBranch == attachmentId.length()) {
+                branchCode = attachmentId.substring(lengthWithBranch - 5, lengthWithBranch);
+                if (!attachmentId.substring(lengthWithBranch - 5, lengthWithBranch).matches("\\d+")) {
+                    throw new IllegalArgumentException("Invalid attachment Id");
+                }
+            }
+            String actualFileName = ref.getFileName() + ".zip";
+            log.info("Actual file name: {}", actualFileName);
+
+            if (!folderDate.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                log.info(folderDate);
+                throw new IllegalArgumentException("Invalid report date");
+            }
+            if (!ATTACHMENT_PATTERN.matcher(actualFileName).matches()) {
+                throw new SecurityException("Invalid file name");
+            }
+
+            if (reportsBasePath.contains("..")) {
+                throw new SecurityException("Invalid base path");
+            }
+
+            Optional<ReportType> type = reportTypeRepository.findByFileNameAndRoles_roleId(fileName, Constants.ROLE_ADMIN);
+            ReportType reportType = type.orElseThrow(() -> new ResourceNotFoundException("Report not found"));
+            return reportPathBuilderService.buildReportPath(reportType, LocalDate.parse(folderDate), branchCode);
+        }
+        log.info(jsonMapper.writeValueAsString(ref.getReportParams()));
+        Map<String, String> paramMap = jsonMapper.convertValue(ref.getReportParams(), mapRef);
+        ReportType reportType = null;
+        if (fileName != null) {
+            Optional<ReportType> type = reportTypeRepository.findByFileNameAndRoles_roleId(fileName, Constants.ROLE_ADMIN);
+            reportType = type.orElseThrow(() -> new ResourceNotFoundException("Report not found"));
+            return reportConfiguration.getReportPathByFileName(fileName, ref.getFinalised(), paramMap);
+        }
+
+        return new ReportPath(new Path(ref.getTargetPath()), ref.getStartWith());
+
+        /*
+         * Old code
+         */
+//        return switch (reference) {
+//            case AttachmentResolutionReference ref: {
+//                String attachmentId = ref.getAttachmentId();
+//                if (attachmentId == null || !ATTACHMENT_PATTERN.matcher(attachmentId).matches()) {
+//                    log.info("Invalid attachment Id");
+//                    throw new IllegalArgumentException("Invalid attachment Id");
+//                }
+//
+//                String fileName = ref.getFileName();
+//
+////                     Extracting date from attachmentId
+////                     Example : balance_compare_report_31032026
+//                String folderName = ref.getFileName();
+//                String date="";
+//                if (attachmentId.length()>=folderName.length()+8) {
+//                    date = attachmentId.substring(folderName.length() + 1, folderName.length() + 9);
+//                }else{
+//                    throw new IllegalArgumentException("Invalid attachment Id");
+//                }
+//
+//                String folderDate =
+//                        date.substring(4, 8) + "-"
+//                                + date.substring(2, 4) + "-"
+//                                + date.substring(0, 2);
+//
+//                String branchCode = null;
+//                int lengthWithBranch = folderName.length() + 1 + date.length() + 1 + 5;
+//                if (lengthWithBranch == attachmentId.length()) {
+//                    branchCode = attachmentId.substring(lengthWithBranch - 5, lengthWithBranch);
+//                    if (!attachmentId.substring(lengthWithBranch - 5, lengthWithBranch).matches("\\d+")) {
+//                        throw new IllegalArgumentException("Invalid attachment Id");
+//                    }
+//                }
+//                String actualFileName = attachmentId + ".zip";
+//                log.info("Actual file name: {}", actualFileName);
+//
+////                    Construct HDFS file path based on report date and folder
+//
+//                if (!folderDate.matches("\\d{4}-\\d{2}-\\d{2}")) {
+//                    log.info(folderDate);
+//                    throw new IllegalArgumentException("Invalid report date");
+//                }
+//                if (!ATTACHMENT_PATTERN.matcher(actualFileName).matches()) {
+//                    throw new SecurityException("Invalid file name");
+//                }
+//
+//                if (reportsBasePath.contains("..")) {
+//                    throw new SecurityException("Invalid base path");
+//                }
+//
+//                Optional<ReportType> type = reportTypeRepository.findByFileNameAndRoles_roleId(fileName, Constants.ROLE_ADMIN);
+//                ReportType reportType = type.orElseThrow(() -> new ResourceNotFoundException("Report not found"));
+//                yield reportPathBuilderService.getParamReportPath(reportType, folderDate, branchCode, ref);
+//
+//            }
+//            case AttachmentPathReference ref: {
+//                String fileName = ref.getFileName();
+//                ReportType reportType = null;
+//                if (fileName!=null) {
+//                    Optional<ReportType> type = reportTypeRepository.findByFileNameAndRoles_roleId(fileName, Constants.ROLE_ADMIN);
+//                    reportType = type.orElseThrow(() -> new ResourceNotFoundException("Report not found"));
+//                }
+//                yield reportPathBuilderService.getParamReportPath(reportType, ref);
+//            }
+//            default:
+//                throw new IllegalStateException("Unexpected value: " + reference);
+//        };
+    }
+
+    private AttachmentMeta processAttachment(AttachmentReference attachment) throws IOException {
+        log.info("Attachment Type: {}", attachment.getAttachmentType());
+        log.info("Attachment: {}", attachment);
+
+        //Extract report details from attachment reference
+        ReportPath path = buildReportPath(attachment);
+        Path targetPath = Objects.requireNonNull(path).searchDirectory();
+        log.info("Target search dir: {}", targetPath);
 
         try {
-            if (attachments.size() == 1) {
-                AttachmentMeta meta=processAttachment(attachments.getFirst());
-                FileStatus[] statusList =meta.statusList();
-                if (statusList.length == 1 && statusList[0].isFile()) {
-                    fileName=statusList[0].getPath().getName();
-                    body=outputStream->processFile(outputStream,statusList[0].getPath());
-                } else {
-                    fileName=meta.identifier()+".zip"; //set filename accordingly
-                    body=outputStream->processZip(outputStream,statusList,attachments.getFirst().getFileOnly());
-                }
-            }else {
-                fileName="attachments.zip"; //set filename accordingly
-                body=outputStream->processZip(outputStream,attachments);
+            FileStatus status = hdfsFileSystem.getFileStatus(targetPath);
+            if (status.isFile()) {
+                return new AttachmentMeta(status.getPath().getName(),new FileStatus[]{status});
             }
-            return new ReportStreamResponse(fileName,ReportDownloadFormat.ZIP.getContentType(),body);
-        } catch (SecurityException e) {
-            log.error("HDFS Security exception: {}", e.getMessage());
-            throw e;
-        } catch (IllegalArgumentException e) {
-            log.error("Illegal argument exception: {}", e.getMessage());
-            throw e;
-        } catch (IOException | RuntimeException e) {
-            log.error("Error Occurred during processing the attachments: {}", e.getMessage());
-            throw e;
+        } catch (FileNotFoundException e) {
+            throw new ResourceNotFoundException("Directory or File does not exist");
+        }
+
+        String searchPattern = path.searchPattern();
+        Path searchPath = targetPath;
+        if (searchPattern != null && !searchPattern.isEmpty()) {
+            log.info("searchPattern: {}", searchPattern);
+            String format = attachment.getFormat();
+            if (attachment.getFormat() == null || attachment.getFormat().equals(ReportDownloadFormat.ZIP.getExtension())) {
+                searchPath = new Path(targetPath, searchPattern + "*");
+            } else {
+                searchPath = new Path(targetPath, searchPattern + "*." + format);
+            }
+        }
+
+        reportPathBuilderService.checkPath(searchPath, targetPath);
+
+        String identifier;
+        if(attachment.getFileName()==null){
+            identifier= targetPath.toString().replaceFirst("^/", "").replaceAll("/",".");
+        }else{
+            identifier=searchPattern;
+        }
+
+        FileStatus[] listMatchingFiles = hdfsFileSystem.globStatus(searchPath);
+
+        if (listMatchingFiles.length == 0) {
+            throw new ResourceNotFoundException(String.format("Reports for attachment[%s] not found, interrupting further processing!", searchPath.getName()));
+        }
+
+        return new AttachmentMeta(identifier,listMatchingFiles);
+    }
+
+    private void processFile(OutputStream os, Path normalizedPath) {
+        try (
+                FSDataInputStream hdfsInputStream = hdfsFileSystem.open(normalizedPath);
+        ) {
+            IOUtils.copyBytes(hdfsInputStream, os, 64 * 1024, false);
+        } catch (IOException e) {
+            throw new RuntimeException("Stream Interrupted!");
         }
     }
 
-    /**
-     * Builds a zip in memory from HDFS files, preserving folder structure.
-     */
+    private void processZip(OutputStream os,FileStatus[] statusList,boolean fileOnly) throws IOException{
+        try( ZipOutputStream zos=new ZipOutputStream(os)) {
+            for(FileStatus status: statusList){
+                Path path=Path.getPathWithoutSchemeAndAuthority(status.getPath());
+                if(status.isFile()) {
+                    processZipFile(path,"",zos);
+                }else if(!fileOnly){
+                    handleRecursiveLookup(path,path.getName()+"/",zos);
+                }
+            }
+        }catch(ZipException e){
+            log.error(e.getMessage());
+            throw e;
+        }
+    };
 
+    private void processZip(OutputStream os,List<AttachmentReference> attachmentReferences) throws IOException{
+        try( ZipOutputStream zos=new ZipOutputStream(os)) {
+            boolean multiLevel=attachmentReferences.size()>1;
+            Set<String> addedDirs = new HashSet<>();
+            for(AttachmentReference attachmentReference:attachmentReferences){
+                AttachmentMeta meta=processAttachment(attachmentReference);
+                FileStatus[] statusList= meta.statusList();
+                if (statusList.length == 0) continue;
+                String parent=meta.identifier();
+                if (multiLevel) {
+                    if (addedDirs.add(parent)) {        // ← avoid duplicates
+                        zos.putNextEntry(new ZipEntry(parent + "/"));
+                        zos.closeEntry();
+                    }
+                }
+                for(FileStatus status: statusList){
+                    Path path=Path.getPathWithoutSchemeAndAuthority(status.getPath());
+                    if(status.isFile()) {
+                        processZipFile(path,multiLevel?parent+"/":"",zos);
+                    }else if(!attachmentReference.getFileOnly()){
+                        handleRecursiveLookup(path,multiLevel?parent+"/":"",zos);
+                    }
+                }
+            }
+        }catch(ZipException e){
+            log.error(e.getMessage());
+            throw e;
+        }
+    };
 
-    // ----------------------------------------------------------------------------------
-    // DOWNLOAD REPORTS FOR TEMP-REPORTS PATH (/temp-reports/date/runId/)
-    // ----------------------------------------------------------------------------------
-    @Transactional
-    @Override
-    public ReportStreamResponse downloadTempReportStream(String fileName, LocalDate date, int userRoleId, String userId,
-        
-
-        String reportDisplayName = fileName; // temporary display name
-        // 1. Validate requested download format
-        ReportDownloadFormat downloadFormat =
-                ReportDownloadFormat.from(format);
-
-        // Construct task id
-        String safeReportName = reportDisplayName.replaceAll("[^a-zA-Z0-9]", "_").toLowerCase().replaceAll("_", "_");
-        String safeDate = date.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String taskId = String.format("%s_%s_%d", safeReportName, safeDate, System.currentTimeMillis());
-
-        // 2. Prepare Paths with the CORRECT format "dd-MM-yyyy"
-        String formattedDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE);
-        String fileNamePrefix = fileName + "_" + date.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
-
-        Path searchDirectory;
-        searchDirectory = new Path(tempReportsBasepath, formattedDate + "/" + runId);
-        log.info("Searching HDFS directory {} for temp reports with prefix '{}'...", searchDirectory,
-                fileNamePrefix);
-
-        // 3. Call the common stream Logic and return directly to the client
-        return streamReport(searchDirectory, taskId, userId, fileNamePrefix, reportDisplayName, date, fileName,
-                formattedDate, downloadFormat);
+    private void processZipFile(Path normalizedPath, String parentRelativePath, ZipOutputStream outerZos) throws IOException{
+        log.info("name: {}",parentRelativePath + normalizedPath.getName());
+        ZipEntry zipEntry = new ZipEntry(parentRelativePath + normalizedPath.getName());
+        outerZos.putNextEntry(zipEntry);
+        try (
+                FSDataInputStream hdfsInputStream = hdfsFileSystem.open(normalizedPath);
+        ) {
+            IOUtils.copyBytes(hdfsInputStream, outerZos, 64 * 1024, false);
+        } catch (IOException e) {
+            throw new RuntimeException("Stream Interrupted!");
+        }
+        outerZos.closeEntry();
     }
+
+    private void handleRecursiveLookup(Path path, String parentRelativePath, ZipOutputStream outerZos) throws IOException {
+        FileStatus[] statuses = hdfsFileSystem.listStatus(path);
+        if (statuses.length == 0) {
+            return;
+        }
+        String relativePath = parentRelativePath + path.getName() + "/";
+        log.info("dir: {}",relativePath);
+        ZipEntry zipEntry = new ZipEntry(relativePath);
+        outerZos.putNextEntry(zipEntry);
+        outerZos.closeEntry();
+        for (FileStatus fileStatus : statuses) {
+            if (fileStatus.isFile()) {
+                Path filePath = fileStatus.getPath();
+                Path normalizedPath = Path.getPathWithoutSchemeAndAuthority(filePath);
+                processZipFile(normalizedPath, relativePath, outerZos);
+            } else {
+                handleRecursiveLookup(fileStatus.getPath(), relativePath, outerZos);
+            }
+        }
+    }
+
+}
