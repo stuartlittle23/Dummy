@@ -1,34 +1,10 @@
-Recommendation
-Configure a Content Security Policy (CSP) to mitigate possible injection vulnerabilities. Example 2: The following 
-code configures a Content Security Policy in a Spring application: 
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws 
-Exception {
-        ...
-        http.headers(headers -> 
-                headers.contentSecurityPolicy(csp -> 
-                    csp.policyDirectives(getSecureCSP()))
-                )
-            )
-            .authorizeHttpRequests(auth -> 
-                auth.anyRequest().authenticated()
-            );
-        ...
-    }
-Content Security Policy is not intended to solve all content injection vulnerabilities. Instead, you can leverage CSP to 
-help reduce the harm caused by content injection attacks. Use regular defensive such as input validation and output 
-encoding. 
-Issue Summary
-Dec 21, 2026, 7:21 AM
-© Copyright [2008-2026] Micro Focus or one of its affiliates.
-31
 Engine Breakdown
-HTML5: Missing Content Security Policy
+Path Manipulation
 Total
-HTML5: Missing Content Security Policy
+Path Manipulation
 SCA
-1
-1
+4
+4
 WebInspect
 0
 0
@@ -36,176 +12,79 @@ SecurityScope
 0
 0
 Total
-1
-1
+4
+4
 Critical
-Package: com.fincore.ReportService.config
-src/main/java/com/fincore/ReportService/config/SecurityConfig.java, line 109 (HTML5: 
-Missing Content Security Policy)
+URL: null
+src/main/java/com/fincore/ReportService/service/ReportServiceImpl.java, line 1162 (Path 
+Manipulation)
 Critical
 Issue Details
-Kingdom: Encapsulation
-Scan Engine: SCA (Structural)
+Kingdom: Input Validation and Representation
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: generateReports(0)
+From: com.fincore.ReportService.controller.ReportController.generateReports
+File: src/main/java/com/fincore/ReportService/controller/ReportController.java:103
+URL: null
+100  }
+101 
+102  @PostMapping("/generate-reports")
+103  public ReportGenerationResponseDTO generateReports(@RequestBody ReportGenerationDTO requestBody)
+104  throws IOException {
+105 
+106  return reportService.generateReports(requestBody);
 Sink Details
-Sink: Function: securityFilterChain
-Enclosing Method: securityFilterChain()
-File: src/main/java/com/fincore/ReportService/config/SecurityConfig.java:109
-Taint Flags: 
-106 
-107 
-108  @Bean
-109  public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-110  http
-111  .csrf(AbstractHttpConfigurer::disable)
-112  .cors(cors -> cors.configurationSource(commonSecurityConfig.corsConfigurationSource())
+Sink: org.apache.hadoop.fs.FileSystem.create()
+Enclosing Method: generateReportFile()
+File: src/main/java/com/fincore/ReportService/service/ReportServiceImpl.java:1162
+Taint Flags: WEB, XSS
+1159  ) throws IOException {
+1160  log.info("Generating File {} with extension {} to place at {} ", fileBaseName, format, reportDir);
+1161  Path outputPath = new Path(reportDir, fileBaseName + format.ext());
+Dec 21, 2026, 7:21 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+69
+Dec 21, 2026, 7:21 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+70
+Path Manipulation Critical
+URL: null
+src/main/java/com/fincore/ReportService/service/ReportServiceImpl.java, line 1162 (Path 
+Manipulation) Critical
+1162  try (FSDataOutputStream out = hdfsFileSystem.create(outputPath, true)) {
+1163  switch (format) {
+1164  case PDF -> {
+1165  JasperExportManager
+src/main/java/com/fincore/ReportService/service/ReportServiceImpl.java, line 1064 (Path 
+Manipulation) Critical
+Issue Details
+Kingdom: Input Validation and Representation
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: generateReports(0)
+From: com.fincore.ReportService.controller.ReportController.generateReports
+File: src/main/java/com/fincore/ReportService/controller/ReportController.java:103
+URL: null
+100  }
+101 
+102  @PostMapping("/generate-reports")
+103  public ReportGenerationResponseDTO generateReports(@RequestBody ReportGenerationDTO requestBody)
+104  throws IOException {
+105 
+106  return reportService.generateReports(requestBody);
+Sink Details
+Sink: org.apache.hadoop.fs.FileSystem.mkdirs()
+Enclosing Method: generateReports()
+File: src/main/java/com/fincore/ReportService/service/ReportServiceImpl.java:1064
+Taint Flags: WEB, XSS
+1061  hdfsFileSystem.mkdirs(reportDir);
+1062  }
+1063  if (!hdfsFileSystem.exists(mainReportDir)) {
+1064  hdfsFileSystem.mkdirs(mainReportDir);
+1065  }
+1066  } catch (IOException e) {
+1067  throw new IOException("Failed to Create Folder in HDFS " + e.getMessage())
 
 
-
-package com.fincore.ReportService.config;
-
-import com.fincore.commonutilities.buisnessobject.ControlDateService;
-import com.fincore.commonutilities.config.CommonSecurityConfig;
-import com.fincore.commonutilities.config.RedisConfig;
-import com.fincore.commonutilities.config.ResilienceConfig;
-import com.fincore.commonutilities.jwt.JwtUtil;
-import com.fincore.commonutilities.logging.MdcLoggingFilter;
-import com.fincore.commonutilities.security.ContextRbacFilter;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import jakarta.servlet.DispatcherType; // Import this is CRITICAL
-// import com.fincore.commonutilities.security.DecryptRequestBodyAdvice;
-// import com.fincore.commonutilities.util.AesEncryptionUtil;
-
-
-/**
- * Common Security Configuration.
- * * Aligned with the "Distributed Gateway" architecture.
- * It uses the ContextRbacFilter from Common Utilities to enforce:
- * 1. Token Validity
- * 2. Single Session (Redis check)
- * 3. RBAC Permissions
- * Enforces Centralised Mdc Logging Filter, RESILIENCE4J Retry and Circuit
- * Breaker
- */
-@Configuration
-@EnableWebSecurity
-@Import({
-        RedisConfig.class,
-        JwtUtil.class,
-        CommonSecurityConfig.class,
-        ResilienceConfig.class, ControlDateService.class,
-        // AesEncryptionUtil.class,
-        // DecryptRequestBodyAdvice.class
-})
-public class SecurityConfig {
-
-    @Autowired
-    private StringRedisTemplate redisTemplate;
-
-    @Autowired
-    private JwtUtil jwtUtil;
-
-    @Autowired
-    private CommonSecurityConfig commonSecurityConfig;
-
-    // --- 1. Define Filters as Beans (Explicitly) ---
-    @Bean
-    public MdcLoggingFilter mdcLoggingFilter() {
-        return new MdcLoggingFilter(jwtUtil);
-    }
-
-    @Bean
-    public ContextRbacFilter contextRbacFilter() {
-        return new ContextRbacFilter(redisTemplate, jwtUtil);
-    }
-
-    // --- 2. Prevent Global Registration ---
-    // This stops "The Filter class ... does not have a registered order" error
-
-    @Bean
-    public FilterRegistrationBean<MdcLoggingFilter> mdcFilterRegistration(MdcLoggingFilter filter) {
-        FilterRegistrationBean<MdcLoggingFilter> registration = new FilterRegistrationBean<>(filter);
-        registration.setEnabled(false); // Disable global chain
-        return registration;
-    }
-
-    @Bean
-    public FilterRegistrationBean<ContextRbacFilter> rbacFilterRegistration(ContextRbacFilter filter) {
-        FilterRegistrationBean<ContextRbacFilter> registration = new FilterRegistrationBean<>(filter);
-        registration.setEnabled(false); // Disable global chain
-        return registration;
-    }
-
-//    @Bean
-//    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-//        http
-//                .csrf(csrf -> csrf.disable())
-//                .cors(cors -> cors.configurationSource(commonSecurityConfig.corsConfigurationSource()))
-//                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-//                .authorizeHttpRequests(authz -> authz
-//                        // Allow Async Dispatches (StreamingResponseBody) to proceed without re-auth
-//                        // checks
-//                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
-//                        .requestMatchers("/actuator/**", "/api/auth/**", "/error").permitAll()
-//                        .anyRequest().authenticated())
-//                // Add Filters using the BEAN references (methods above)
-//                .addFilterBefore(mdcLoggingFilter(), UsernamePasswordAuthenticationFilter.class)
-//                .addFilterAfter(contextRbacFilter(), MdcLoggingFilter.class);
-//
-//        return http.build();
-//    }
-
-
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http
-                .csrf(AbstractHttpConfigurer::disable)
-                .cors(cors -> cors.configurationSource(commonSecurityConfig.corsConfigurationSource()))
-
-                // --- SECURITY FIX: Content Security Policy (CSP) ---
-                // Configured to protect against XSS/Clickjacking while preserving Swagger UI functionality
-                // .headers(headers -> headers
-                //         .contentSecurityPolicy(csp -> csp
-                //                 .policyDirectives("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; frame-ancestors 'none';")
-                //         )
-                // )
-
-                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(authz -> authz
-                        // Allow Async Dispatches (StreamingResponseBody) to proceed without re-auth
-                        // // checks
-                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
-                        .requestMatchers("/actuator/**", "/api/auth/**", "/error", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
-                        .anyRequest().authenticated()
-                )
-                // Add Filters using the BEAN references (methods above)
-                .addFilterBefore(mdcLoggingFilter(), UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(contextRbacFilter(), MdcLoggingFilter.class);
-
-        return http.build();
-    }
-
-    /**
-     * Explicitly indicate that local user lookup is not supported
-     * Authentication is handled via JWT in ContextRbacFilter
-     */
-    @Bean
-    public UserDetailsService userDetailsService() {
-        return username -> {
-            throw new UsernameNotFoundException("UserDetailsService is disabled. Use JWT authentication.");
-        };
-    }
-}
 
