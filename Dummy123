@@ -1,90 +1,458 @@
-Engine Breakdown
-Path Manipulation
-Total
-Path Manipulation
-SCA
-4
-4
-WebInspect
-0
-0
-SecurityScope
-0
-0
-Total
-4
-4
-Critical
-URL: null
-src/main/java/com/fincore/ReportService/service/ReportServiceImpl.java, line 1162 (Path 
-Manipulation)
-Critical
-Issue Details
-Kingdom: Input Validation and Representation
-Scan Engine: SCA (Data Flow)
-Source Details
-Source: generateReports(0)
-From: com.fincore.ReportService.controller.ReportController.generateReports
-File: src/main/java/com/fincore/ReportService/controller/ReportController.java:103
-URL: null
-100  }
-101 
-102  @PostMapping("/generate-reports")
-103  public ReportGenerationResponseDTO generateReports(@RequestBody ReportGenerationDTO requestBody)
-104  throws IOException {
-105 
-106  return reportService.generateReports(requestBody);
-Sink Details
-Sink: org.apache.hadoop.fs.FileSystem.create()
-Enclosing Method: generateReportFile()
-File: src/main/java/com/fincore/ReportService/service/ReportServiceImpl.java:1162
-Taint Flags: WEB, XSS
-1159  ) throws IOException {
-1160  log.info("Generating File {} with extension {} to place at {} ", fileBaseName, format, reportDir);
-1161  Path outputPath = new Path(reportDir, fileBaseName + format.ext());
-Dec 21, 2026, 7:21 AM
-© Copyright [2008-2026] Micro Focus or one of its affiliates.
-69
-Dec 21, 2026, 7:21 AM
-© Copyright [2008-2026] Micro Focus or one of its affiliates.
-70
-Path Manipulation Critical
-URL: null
-src/main/java/com/fincore/ReportService/service/ReportServiceImpl.java, line 1162 (Path 
-Manipulation) Critical
-1162  try (FSDataOutputStream out = hdfsFileSystem.create(outputPath, true)) {
-1163  switch (format) {
-1164  case PDF -> {
-1165  JasperExportManager
-src/main/java/com/fincore/ReportService/service/ReportServiceImpl.java, line 1064 (Path 
-Manipulation) Critical
-Issue Details
-Kingdom: Input Validation and Representation
-Scan Engine: SCA (Data Flow)
-Source Details
-Source: generateReports(0)
-From: com.fincore.ReportService.controller.ReportController.generateReports
-File: src/main/java/com/fincore/ReportService/controller/ReportController.java:103
-URL: null
-100  }
-101 
-102  @PostMapping("/generate-reports")
-103  public ReportGenerationResponseDTO generateReports(@RequestBody ReportGenerationDTO requestBody)
-104  throws IOException {
-105 
-106  return reportService.generateReports(requestBody);
-Sink Details
-Sink: org.apache.hadoop.fs.FileSystem.mkdirs()
-Enclosing Method: generateReports()
-File: src/main/java/com/fincore/ReportService/service/ReportServiceImpl.java:1064
-Taint Flags: WEB, XSS
-1061  hdfsFileSystem.mkdirs(reportDir);
-1062  }
-1063  if (!hdfsFileSystem.exists(mainReportDir)) {
-1064  hdfsFileSystem.mkdirs(mainReportDir);
-1065  }
-1066  } catch (IOException e) {
-1067  throw new IOException("Failed to Create Folder in HDFS " + e.getMessage())
+package com.fincore.ReportService.service;
+
+import com.fincore.ReportService.attachment.dto.AttachmentMeta;
+import com.fincore.ReportService.attachment.dto.AttachmentReference;
+import com.fincore.ReportService.config.JasperTemplateRegistry;
+import com.fincore.ReportService.dto.*;
+import com.fincore.ReportService.exception.HdfsConnectionException;
+import com.fincore.ReportService.exception.ReportProcessingException;
+import com.fincore.ReportService.exception.ResourceNotFoundException;
+import com.fincore.ReportService.model.AppConfig;
+import com.fincore.ReportService.model.ReportType;
+import com.fincore.ReportService.report.ReportConfiguration;
+import com.fincore.ReportService.repository.AppConfigRepository;
+import com.fincore.ReportService.repository.ReportTypeRepository;
+import com.fincore.ReportService.util.Constants;
+import com.fincore.ReportService.util.FormatStatus;
+import com.fincore.ReportService.util.ReportDownloadFormat;
+
+import lombok.extern.slf4j.Slf4j;
+import com.fincore.ReportService.util.ReportFormat;
+import com.fincore.commonutilities.buisnessobject.ControlDateService;
+
+import net.sf.jasperreports.engine.*;
+import net.sf.jasperreports.engine.export.JRCsvExporter;
+import net.sf.jasperreports.engine.export.ooxml.JRXlsxExporter;
+import net.sf.jasperreports.export.SimpleCsvExporterConfiguration;
+import net.sf.jasperreports.export.SimpleExporterInput;
+import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
+import net.sf.jasperreports.export.SimpleWriterExporterOutput;
+import org.apache.hadoop.fs.*;
+import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.io.IOUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.PropertySource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.ResourceLoader;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.FileCopyUtils;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import org.springframework.core.io.Resource;
+import tools.jackson.databind.json.JsonMapper;
+
+import javax.sql.DataSource;
+import java.io.*;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
+import java.util.zip.ZipOutputStream;
+
+import java.util.Base64;
+
+import com.fincore.ReportService.dto.AttachmentDownloadRequest;
+import tools.jackson.core.type.TypeReference;
+
+import java.util.regex.Pattern;
+
+@Service
+@Slf4j
+@PropertySource("classpath:jasper-reports.properties")
+public class ReportServiceImpl implements ReportService {
+
+    private static final int BUFFER_SIZE = 32 * 1024;
+    private static final Set<String> ALREADY_COMPRESSED_EXTS = Set.of("pdf", "xlsx", "xls", "zip", "gz", "png", "jpg",
+            "jpeg");
+    private final ReportTypeRepository reportTypeRepository;
+    private final String reportsBasePath;
+    private final AppConfigRepository appConfigRepository;
+    private final NotificationWriterService notificationWriterService;
+    private final FileSystem hdfsFileSystem;
+    private final String tempReportsBasepath;
+    private final ControlDateService controlDateService;
+    private final JsonMapper jsonMapper;
+    private final TypeReference<HashMap<String, String>> mapRef = new TypeReference<>() {
+    };
+
+    // ================= Redis Template for Progress ===================
+    private final RedisTemplate<String, TaskProgressDto> redisTemplate;
+    private final String REPORTS_START_DATE_KEY = "REPORTS_START_DATE";
 
 
+    private static final Pattern ATTACHMENT_PATTERN = Pattern.compile("^[A-Za-z0-9._-]{1,100}$");
 
+    @Autowired
+    private DataSource dataSource;
+
+
+    @Value("${notification.progress.topic}")
+    private String progressTopic;
+
+    @Autowired
+    private ResourceLoader resourceLoader;
+
+    @Autowired
+    private ReportPathBuilderService reportPathBuilderService;
+
+
+    @Autowired
+    private JasperTemplateRegistry jasperTemplateRegistry;
+
+    @Autowired
+    private ReportConfiguration reportConfiguration;
+
+    public ReportServiceImpl(ReportTypeRepository reportTypeRepository,
+                             @Value("${glif.base-path.reports}") String basePath,
+                             AppConfigRepository appConfigRepository,
+                             NotificationWriterService notificationWriterService,
+                             FileSystem hdfsFileSystem,
+                             @Qualifier("progressRedisTemplate") RedisTemplate<String, TaskProgressDto> redisTemplate,
+                             @Value("${glif.base-path.temp-reports}") String tempReportsBasepath,
+                             ControlDateService controlDateService, JsonMapper jsonMapper) {
+        this.reportTypeRepository = reportTypeRepository;
+        this.reportsBasePath = basePath;
+        this.appConfigRepository = appConfigRepository;
+        this.notificationWriterService = notificationWriterService;
+        this.hdfsFileSystem = hdfsFileSystem;
+        this.redisTemplate = redisTemplate;
+        this.tempReportsBasepath = tempReportsBasepath;
+        this.controlDateService = controlDateService;
+        this.jsonMapper = jsonMapper;
+    }
+
+  
+    @Override
+    public List<ReportTypeDto> getReportTypes(int roleId, String moduleType) {
+        if (moduleType == null || moduleType.isBlank()) {
+            throw new IllegalArgumentException("Module Type can not be empty.");
+        }
+       
+        LocalDate startDate = getStartDateFromAppConfig();
+
+        if (Constants.BRANCH_WISE.equalsIgnoreCase(moduleType)) {
+            return reportTypeRepository.findBranchWiseReports(roleId).stream()
+                    .map(reportType -> new ReportTypeDto(reportType.getReportName(), reportType.getFileName(),
+                            startDate, reportType.getReportDescription()))
+                    .collect(Collectors.toList());
+        }
+
+        return reportTypeRepository.findByRoleId(roleId).stream()
+                .map(reportType -> new ReportTypeDto(reportType.getReportName(), reportType.getFileName(), startDate, reportType.getReportDescription()))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<ReportTypeDto> getAdhocReportTypes(int roleId) {
+        LocalDate startDate = getStartDateFromAppConfig();
+        return reportTypeRepository.findAdhocReportByRoleId(roleId).stream()
+                .map(reportType -> new ReportTypeDto(reportType.getReportName(), reportType.getFileName(), startDate, reportType.getReportDescription()))
+                .collect(Collectors.toList());
+    }
+
+    // ----------------------------------------------------------------------------------
+    // 1. DOWNLOAD STREAM WITH PROGRESS
+    // ----------------------------------------------------------------------------------
+    @Transactional
+    @Override
+    public ReportStreamResponse downloadReportStream(
+            String fileName,
+            LocalDate date,
+            int userRoleId,
+            String userId,
+            String branchCode,
+            String format) {
+
+        // 1. Validate requested download format
+        ReportDownloadFormat downloadFormat =
+                ReportDownloadFormat.from(format);
+
+        // 2. Authorization Check
+        ReportType reportType =
+                reportTypeRepository
+                        .findByFileNameAndRoles_roleId(fileName, userRoleId)
+                        .orElseThrow(() -> {
+
+                            log.warn(
+                                    "Access Denied: User {} -> Report {}",
+                                    userId,
+                                    fileName
+                            );
+
+                            sendNotification(
+                                    userId,
+                                    "Access Denied for report: " + fileName,
+                                    "/glif-reports",
+                                    fileName + "_" + date
+                            );
+
+                            return new AccessDeniedException(
+                                    "Access Denied for report: " + fileName
+                            );
+                        });
+
+        log.info(
+                "Fetched report from DB: {}",
+                reportType.getReportName()
+        );
+
+        // Human-readable report name
+        String reportDisplayName =
+                reportType.getReportName();
+
+        // 3. Build existing report path
+        ReportPath reportPath =
+                reportPathBuilderService.buildReportPath(
+                        reportType,
+                        date,
+                        branchCode
+                );
+
+        // 4. Construct task ID
+        String safeReportName =
+                reportDisplayName
+                        .replaceAll("[^a-zA-Z0-9]", "_")
+                        .toLowerCase();
+
+        String safeDate =
+                date.format(
+                        DateTimeFormatter.ofPattern("yyyyMMdd")
+                );
+
+        String taskId =
+                String.format(
+                        "%s_%s_%d",
+                        safeReportName,
+                        safeDate,
+                        System.currentTimeMillis()
+                );
+
+        // 5. Existing path information
+        String formattedDate =
+                date.format(DateTimeFormatter.ISO_LOCAL_DATE);
+
+        Path searchDirectory =
+                reportPath.searchDirectory();
+
+        String searchPattern =
+                reportPath.searchPattern();
+
+        log.info(
+                "Preparing report download. report={}, date={}, format={}, directory={}, pattern={}",
+                fileName,
+                date,
+                downloadFormat.getExtension(),
+                searchDirectory,
+                searchPattern
+        );
+
+        // 6. Stream requested format
+        return streamReport(
+                searchDirectory,
+                taskId,
+                userId,
+                searchPattern,
+                reportDisplayName,
+                date,
+                fileName,
+                formattedDate,
+                downloadFormat
+        );
+    }
+
+    // ----------------------------------------------------------------------------------
+    // 2. CREATE REPORT WITH PROGRESS
+    // ----------------------------------------------------------------------------------
+    @Override
+    public Map<String, String> createReports(ReportCreationDto parameters, String userId) throws IOException {
+        Map<String, String> reportStat = new HashMap<>();
+        String taskId = "gen_" + System.currentTimeMillis();
+
+        LocalDate reportDate = LocalDate.parse(parameters.getDate(), DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+        String jasperFormattedDate = reportDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String formattedDate = reportDate.format(DateTimeFormatter.ISO_LOCAL_DATE);
+        String datePrefix = reportDate.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
+        Path reportDir = new Path(reportsBasePath, formattedDate);
+
+        Set<String> reportList = jasperTemplateRegistry.getAllReportNames();
+        if (reportList.isEmpty()) {
+            throw new ResourceNotFoundException("Failed to create reports");
+        }
+
+        try {
+            if (!hdfsFileSystem.exists(reportDir)) {
+                hdfsFileSystem.mkdirs(reportDir);
+            }
+        } catch (IOException e) {
+            throw new IOException("Unable to create folder in hdfs");
+        }
+
+        log.info("Report List : {}", reportList);
+        int totalReports = reportList.size();
+        int processedCount = 0;
+
+        sendProgress(taskId, userId, 0, "Starting report generation...", "PROCESSING");
+        String logoPath = null;
+        try {
+            logoPath = new ClassPathResource("images/logo.png").getFile().getAbsolutePath();
+        } catch (ResourceNotFoundException e) {
+            log.warn("Logo not found");
+        }
+
+        // Use a single connection for the batch, but handle failures gracefully
+        try (Connection connection = dataSource.getConnection()) {
+            for (String reportName : reportList) {
+                processedCount++;
+
+//                 jasperFileName = jasperTemplateRegistry.getReport(reportName);
+
+                // Calculate base percentage for this report
+                int basePercent = (int) (((double) (processedCount - 1) / totalReports) * 100);
+                sendProgress(taskId, userId, basePercent, "Generating " + reportName + "...", "PROCESSING");
+                log.info("Generating report: {}", reportName);
+                StringBuilder status = new StringBuilder();
+                try {
+
+                    JasperReport jasperReport = jasperTemplateRegistry.getReport(reportName);
+                    Map<String, Object> reportParams = new HashMap<>();
+                    reportParams.put("imagePath", logoPath);
+                    reportParams.put("date", parameters.getDate());
+
+                    JasperPrint jasperPrint = JasperFillManager.fillReport(jasperReport, reportParams, connection);
+
+                    // --- PDF ---
+                    Path pdfPath = new Path(reportDir, reportName + "_" + datePrefix + ".pdf");
+                    try (FSDataOutputStream pdfOut = hdfsFileSystem.create(pdfPath, true)) {
+                        JasperExportManager.exportReportToPdfStream(jasperPrint, pdfOut);
+                        status.append("PDF generated");
+                    }
+
+                    // --- EXCEL ---
+                    Path xlsxPath = new Path(reportDir, reportName + "_" + datePrefix + ".xlsx");
+                    try (FSDataOutputStream xlsxOut = hdfsFileSystem.create(xlsxPath, true)) {
+                        JRXlsxExporter xlsxExporter = new JRXlsxExporter();
+                        xlsxExporter.setExporterInput(new SimpleExporterInput(jasperPrint));
+                        xlsxExporter.setExporterOutput(new SimpleOutputStreamExporterOutput(xlsxOut));
+                        xlsxExporter.exportReport();
+                        status.append(", Excel generated");
+                    }
+
+                    // --- PSV ---
+                    Path psvPath = new Path(reportDir, reportName + "_" + datePrefix + ".psv");
+                    try (FSDataOutputStream psvOut = hdfsFileSystem.create(psvPath, true)) {
+                        JRCsvExporter csvExporter = new JRCsvExporter();
+                        csvExporter.setExporterInput(new SimpleExporterInput(jasperPrint));
+                        csvExporter.setExporterOutput(new SimpleWriterExporterOutput(psvOut));
+                        SimpleCsvExporterConfiguration csvConfig = new SimpleCsvExporterConfiguration();
+                        csvConfig.setFieldDelimiter("|");
+                        csvExporter.setConfiguration(csvConfig);
+                        csvExporter.exportReport();
+                        status.append(", PSV generated");
+                    }
+
+                    reportStat.put(reportName, status.toString());
+                } catch (JRException e) {
+                    log.error("Unable to create report");
+                }
+            }
+        } catch (SQLException e) {
+            log.error("Unable to fetch records from db");
+        }
+
+        sendProgress(taskId, userId, 100, "All reports generated.", "COMPLETED");
+        log.info("All reports generated.");
+        return reportStat;
+    }
+
+
+    /**
+     * UPDATED
+     * Handles report attachment retrieval from HDFS
+     * for Communication Service requests
+     */
+
+    @Override
+    public ReportStreamResponse downloadAttachments(
+            AttachmentDownloadRequest request) throws IOException {
+
+        log.info("Attachment Download Request Received");
+        List<AttachmentReference> attachments = request.getAttachments();
+        String fileName;
+        StreamingResponseBody body;
+
+        try {
+            if (attachments.size() == 1) {
+                AttachmentMeta meta=processAttachment(attachments.getFirst());
+                FileStatus[] statusList =meta.statusList();
+                if (statusList.length == 1 && statusList[0].isFile()) {
+                    fileName=statusList[0].getPath().getName();
+                    body=outputStream->processFile(outputStream,statusList[0].getPath());
+                } else {
+                    fileName=meta.identifier()+".zip"; //set filename accordingly
+                    body=outputStream->processZip(outputStream,statusList,attachments.getFirst().getFileOnly());
+                }
+            }else {
+                fileName="attachments.zip"; //set filename accordingly
+                body=outputStream->processZip(outputStream,attachments);
+            }
+            return new ReportStreamResponse(fileName,ReportDownloadFormat.ZIP.getContentType(),body);
+        } catch (SecurityException e) {
+            log.error("HDFS Security exception: {}", e.getMessage());
+            throw e;
+        } catch (IllegalArgumentException e) {
+            log.error("Illegal argument exception: {}", e.getMessage());
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            log.error("Error Occurred during processing the attachments: {}", e.getMessage());
+            throw e;
+        }
+    }
+
+    /**
+     * Builds a zip in memory from HDFS files, preserving folder structure.
+     */
+
+
+    // ----------------------------------------------------------------------------------
+    // DOWNLOAD REPORTS FOR TEMP-REPORTS PATH (/temp-reports/date/runId/)
+    // ----------------------------------------------------------------------------------
+    @Transactional
+    @Override
+    public ReportStreamResponse downloadTempReportStream(String fileName, LocalDate date, int userRoleId, String userId,
+        
+
+        String reportDisplayName = fileName; // temporary display name
+        // 1. Validate requested download format
+        ReportDownloadFormat downloadFormat =
+                ReportDownloadFormat.from(format);
+
+        // Construct task id
+        String safeReportName = reportDisplayName.replaceAll("[^a-zA-Z0-9]", "_").toLowerCase().replaceAll("_", "_");
+        String safeDate = date.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        String taskId = String.format("%s_%s_%d", safeReportName, safeDate, System.currentTimeMillis());
+
+        // 2. Prepare Paths with the CORRECT format "dd-MM-yyyy"
+        String formattedDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE);
+        String fileNamePrefix = fileName + "_" + date.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
+
+        Path searchDirectory;
+        searchDirectory = new Path(tempReportsBasepath, formattedDate + "/" + runId);
+        log.info("Searching HDFS directory {} for temp reports with prefix '{}'...", searchDirectory,
+                fileNamePrefix);
+
+        // 3. Call the common stream Logic and return directly to the client
+        return streamReport(searchDirectory, taskId, userId, fileNamePrefix, reportDisplayName, date, fileName,
+                formattedDate, downloadFormat);
+    }
