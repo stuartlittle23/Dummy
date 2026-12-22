@@ -1,8 +1,61 @@
-public static Long requirePositiveId(Long id, String fieldName) {
-    if (id == null || id <= 0) {
-        throw new IllegalArgumentException("Invalid " + fieldName);
+package com.fincore.ReportService.util;
+
+import java.util.Arrays;
+
+import lombok.Getter;
+
+@Getter
+public enum ReportDownloadFormat {
+
+    ZIP(
+            "zip",
+            "application/zip"
+    ),
+
+    PSV(
+            "psv",
+            "text/plain"
+    ),
+
+    XLSX(
+            "xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    ),
+
+    PDF(
+            "pdf",
+            "application/pdf"
+    );
+
+    private final String extension;
+    private final String contentType;
+
+    ReportDownloadFormat(
+            String extension,
+            String contentType) {
+        this.extension = extension;
+        this.contentType = contentType;
     }
-    return id;
+
+    public static ReportDownloadFormat from(String value) {
+
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Report format must not be blank"
+            );
+        }
+
+        return Arrays.stream(values())
+                .filter(format ->
+                        format.extension.equalsIgnoreCase(value.trim()))
+                .findFirst()
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Unsupported report format '" + value
+                                        + "'. Supported formats are: zip, psv, xlsx, pdf"
+                        )
+                );
+    }
 }
 
 
@@ -10,16 +63,147 @@ public static Long requirePositiveId(Long id, String fieldName) {
 
 
 
+@PostMapping("/download")
+    public ResponseEntity<StreamingResponseBody> downloadReport(
+            @RequestHeader("Authorization") String token,
+            @RequestBody ReportDownloadRequest request) {
 
-// Before findById:
-Long id = SanitizeUtil.requirePositiveId(request.getId(), "asciiId");
-String currentUser = SecurityContextHolder.getContext().getAuthentication().getName(); // or tenantId/branchCode
+        log.info("Received request to download report from HDFS for this criteria: {}", request);
 
-// Replace unscoped findById on user/tenant-owned AsciiMaster (lines 85 & 149):
-AsciiMaster master = asciiMasterRepository
-        .findByIdAndCreatedBy(id, currentUser) // use your actual owner/tenant column
-        .orElseThrow(() -> new AccessDeniedException("Not authorized for ASCII ID"));
+        ReportStreamResponse response = reportService.downloadReportStream(
+                request.getFileName(),
+                request.getDate(),
+                jwtUtil.getUserRoleFromToken(token),
+                jwtUtil.getUserIdFromToken(token),
+                request.getBranchCode(), request.getFormat());
 
-// Lines 253 & 275 (AsciiConfig / AsciiConfigTb):
-// - If tenant/branch-scoped: add AndTenantId / AndBranchCode to repository query.
-// - If global config: add @PreAuthorize on controller/service; audit/suppress in Fortify if still flagged.
+        return ResponseEntity.ok()
+                // This header tells the browser "This is a file download"
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(response.getDownloadFileName(), StandardCharsets.UTF_8)
+                                .build()
+                                .toString())
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header("X-Content-Type-Options", "nosniff")
+                .body(response.getStreamBody());
+    }
+
+
+
+ // ----------------------------------------------------------------------------------
+    // 1. DOWNLOAD STREAM WITH PROGRESS
+    // ----------------------------------------------------------------------------------
+    @Transactional
+    @Override
+    public ReportStreamResponse downloadReportStream(
+            String fileName,
+            LocalDate date,
+            int userRoleId,
+            String userId,
+            String branchCode,
+            String format) {
+
+        // 1. Validate requested download format
+        ReportDownloadFormat downloadFormat =
+                ReportDownloadFormat.from(format);
+
+        // 2. Authorization Check
+        ReportType reportType =
+                reportTypeRepository
+                        .findByFileNameAndRoles_roleId(fileName, userRoleId)
+                        .orElseThrow(() -> {
+
+                            log.warn(
+                                    "Access Denied: User {} -> Report {}",
+                                    userId,
+                                    fileName
+                            );
+
+                            sendNotification(
+                                    userId,
+                                    "Access Denied for report: " + fileName,
+                                    "/glif-reports",
+                                    fileName + "_" + date
+                            );
+
+                            return new AccessDeniedException(
+                                    "Access Denied for report: " + fileName
+                            );
+                        });
+
+        log.info(
+                "Fetched report from DB: {}",
+                reportType.getReportName()
+        );
+
+        // Human-readable report name
+        String reportDisplayName =
+                reportType.getReportName();
+
+        // 3. Build existing report path
+        ReportPath reportPath =
+                reportPathBuilderService.buildReportPath(
+                        reportType,
+                        date,
+                        branchCode
+                );
+
+        // 4. Construct task ID
+        String safeReportName =
+                reportDisplayName
+                        .replaceAll("[^a-zA-Z0-9]", "_")
+                        .toLowerCase();
+
+        String safeDate =
+                date.format(
+                        DateTimeFormatter.ofPattern("yyyyMMdd")
+                );
+
+        String taskId =
+                String.format(
+                        "%s_%s_%d",
+                        safeReportName,
+                        safeDate,
+                        System.currentTimeMillis()
+                );
+
+        // 5. Existing path information
+        String formattedDate =
+                date.format(DateTimeFormatter.ISO_LOCAL_DATE);
+
+        Path searchDirectory =
+                reportPath.searchDirectory();
+
+        String searchPattern =
+                reportPath.searchPattern();
+
+        log.info(
+                "Preparing report download. report={}, date={}, format={}, directory={}, pattern={}",
+                fileName,
+                date,
+                downloadFormat.getExtension(),
+                searchDirectory,
+                searchPattern
+        );
+
+        // 6. Stream requested format
+        return streamReport(
+                searchDirectory,
+                taskId,
+                userId,
+                searchPattern,
+                reportDisplayName,
+                date,
+                fileName,
+                formattedDate,
+                downloadFormat
+        );
+    }
+
+
+
+
+
+
+
