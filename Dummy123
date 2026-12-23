@@ -1,96 +1,580 @@
-Hi Team,
-
-To resolve the Fortify SCA findings for *Path Manipulation (Critical)* and *Access Control: Database (High)*, please apply the following 4-step pattern across your service implementation classes:
-
-Step 1: Add Allowlist Constants in `CommonConstants.java`*
-Rebuilding strings character-by-character from hardcoded constants clears Fortify's data-flow taint:
-
-public static final String ALLOWED_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-(). ";
-public static final String ALLOWED_DIGITS = "0123456789";
-
-Step 2: Add Helper Methods in Your Service Class (e.g., `CommonServiceImpl.java`)*
-
-public static String sanitizeSegment(String value, String fieldName) {
-    if (value == null || value.isEmpty() || value.contains("..")) {
-        throw new IllegalArgumentException("Invalid characters in " + fieldName);
-    }
-    StringBuilder clean = new StringBuilder(value.length());
-    for (int i = 0; i < value.length(); i++) {
-        char c = value.charAt(i);
-        int idx = CommonConstants.ALLOWED_CHARS.indexOf(c);
-        if (idx < 0) {
-            throw new IllegalArgumentException("Invalid character in " + fieldName);
-        }
-        clean.append(CommonConstants.ALLOWED_CHARS.charAt(idx));
-    }
-    return clean.toString();
-}
-
-public static File resolveSafeFile(String baseDir, String... segments) {
-    Path basePath = new File(baseDir).toPath().toAbsolutePath().normalize();
-    Path resolved = basePath;
-    for (String segment : segments) {
-        String cleanSegment = sanitizeSegment(segment, "path segment");
-        resolved = resolved.resolve(cleanSegment).normalize();
-    }
-    if (!resolved.startsWith(basePath)) {
-        throw new SecurityException("Path traversal attempt detected.");
-    }
-    return resolved.toFile();
-}
-
-public static int sanitizeInt(Object rawValue, String fieldName) {
-    if (rawValue == null) {
-        throw new IllegalArgumentException(fieldName + " cannot be null");
-    }
-    String str = rawValue.toString().trim();
-    if (str.isEmpty()) {
-        throw new IllegalArgumentException(fieldName + " cannot be empty");
-    }
-    StringBuilder clean = new StringBuilder(str.length());
-    for (int i = 0; i < str.length(); i++) {
-        char c = str.charAt(i);
-        int idx = CommonConstants.ALLOWED_DIGITS.indexOf(c);
-        if (idx < 0) {
-            throw new IllegalArgumentException("Invalid digit in " + fieldName);
-        }
-        clean.append(CommonConstants.ALLOWED_DIGITS.charAt(idx));
-    }
-    return Integer.parseInt(clean.toString());
-}
-
-(Note: `new File(baseDir).toPath()` prevents `InvalidPathException` on Windows paths starting with `/E:/...`, and `ALLOWED_DIGITS` ensures only numeric characters are accepted.)
-
-Step 3: Resolve Path Manipulation*
-Replace direct string concatenation (`+ File.separator +`) with `resolveSafeFile(...)`, and sanitize dynamic path variables with `sanitizeSegment(...)`:
-
-// Before:
-String filePath = baseDir + File.separator + branchCode + File.separator + quarterFolder + File.separator + fileName;
-File file = new File(filePath);
-
-// After:
-File file = resolveSafeFile(baseDir, branchCode, quarterFolder, fileName);
-String filePath = file.getAbsolutePath();
-
-*Step 4: Resolve Access Control: Database*
-Sanitize numeric and string IDs extracted from request payloads before passing them to repository methods:
-
-// Before (Numeric IDs):
-int submissionId = Integer.parseInt(data.get("submissionId").toString());
-
-// After:
-int submissionId = sanitizeInt(data.get("submissionId"), "submissionId");
-
-// Before (String IDs):
-String reportId = data.get("reportName").toString();
-
-// After:
-String reportId = sanitizeSegment(data.get("reportName").toString(), "reportId");
-
-Please apply these changes wherever Fortify flags Path Manipulation or Access Control: Database and verify with a Fortify scan before committing.
-
-
-
-========================================
-
-
+Engine Breakdown
+Access Control: Database
+Total
+Access Control: Database
+SCA
+22
+22
+WebInspect
+0
+0
+SecurityScope
+Total
+0
+0
+22
+22
+High
+Package: com.fincore.process_status_service.service
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 596 (Access Control: Database)
+High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+7
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+8
+Access Control: Database High
+Package: com.fincore.process_status_service.service
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 596 (Access Control: Database) High
+Source Details
+Source: consume(1)
+From: com.fincore.process_status_service.consumer.TriggerRequestEventConsumer.consu
+me
+File: src/main/java/com/fincore/process_status_service/consumer/TriggerRequestEvent
+Consumer.java:79
+76  )
+77 
+78  @KafkaHandler
+79  public void consume(@NotNull DagRunRequestDTO dagRunRequestDTO, 
+@Header(value="requestId",required = false) String requestIdStr) {
+80  log.info("Event Received From Common Master Service");
+81  TriggerRequestResponse triggerRequestResponse = new TriggerRequestResponse();
+82 
+Sink Details
+Sink: com.fincore.process_status_service.repository.FincoreProcessRepository.findByProcessId()
+Enclosing Method: verifyDag()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:596
+Taint Flags: NETWORK, NUMBER, PRIMARY_KEY
+593  }
+594 
+595  public FincoreProcess verifyDag(Integer processId) {
+596  FincoreProcess fincoreProcess = fincoreProcessRepository.findByProcessId(processId);
+597 
+598  if (fincoreProcess == null) {
+599  throw new AirflowIntegrationException("No Dag Found for Process Id" + processId, HttpStatus.NOT_FOUND);
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 128 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: consume(1)
+From: com.fincore.process_status_service.consumer.TriggerRequestEventConsumer.consu
+me
+File: src/main/java/com/fincore/process_status_service/consumer/TriggerRequestEvent
+Consumer.java:79
+76  )
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+9
+Access Control: Database High
+Package: com.fincore.process_status_service.service
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 128 (Access Control: Database) High
+77 
+78  @KafkaHandler
+79  public void consume(@NotNull DagRunRequestDTO dagRunRequestDTO, 
+@Header(value="requestId",required = false) String requestIdStr) {
+80  log.info("Event Received From Common Master Service");
+81  TriggerRequestResponse triggerRequestResponse = new TriggerRequestResponse();
+82 
+Sink Details
+Sink: com.fincore.process_status_service.repository.ProcessRunRepository.getRunId()
+Enclosing Method: getNextRunId()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:128
+Taint Flags: NETWORK, NUMBER, PRIMARY_KEY
+125  }
+126 
+127  public Integer getNextRunId(Integer processId, LocalDate etlDate) {
+128  Integer latestRunId = processRunRepository.getRunId(processId, etlDate);
+129  return (latestRunId == null) ? 1 : latestRunId + 1;
+130  }
+131 
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 65 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: com.fincore.process_status_service.repository.ProcessRunRepository.getRunni
+ngProcessesForDate()
+From: com.fincore.process_status_service.service.ProcessStatusServiceImpl.getRunnin
+gProcessesForDate
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusService
+Impl.java:74
+71 
+72  @Override
+73  public List<ProcessRun> getRunningProcessesForDate(LocalDate etlDate) {
+74  return processRunRepository.getRunningProcessesForDate(etlDate);
+75  }
+76 
+77  @Override
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+10
+Access Control: Database High
+Package: com.fincore.process_status_service.service
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 65 (Access Control: Database) High
+Sink Details
+Sink: com.fincore.process_status_service.repository.ProcessRunStageRepository.failAllRunningStage()
+Enclosing Method: endProcess()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:65
+Taint Flags: NUMBER, PRIMARY_KEY
+62 
+63  processRun.setEndTime(TimeUtil.getCurrentTimeStamp());
+64 
+65  Integer processRunStageUpdated = processRunStageRepository.failAllRunningStage(processRun.getProcessRunId(),
+66  "Process Failed Forcefully by user ");
+67  ProcessRun newProcessRun = processRunRepository.save(processRun);
+68 
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 134 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: consume(1)
+From: com.fincore.process_status_service.consumer.TriggerRequestEventConsumer.consu
+me
+File: src/main/java/com/fincore/process_status_service/consumer/TriggerRequestEvent
+Consumer.java:79
+76  )
+77 
+78  @KafkaHandler
+79  public void consume(@NotNull DagRunRequestDTO dagRunRequestDTO, 
+@Header(value="requestId",required = false) String requestIdStr) {
+80  log.info("Event Received From Common Master Service");
+81  TriggerRequestResponse triggerRequestResponse = new TriggerRequestResponse();
+82 
+Sink Details
+Sink: com.fincore.process_status_service.repository.ProcessRunRepository.changeProcessState()
+Enclosing Method: archiveProcesses()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:134
+Taint Flags: NETWORK, NUMBER, PRIMARY_KEY
+131 
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+11
+Access Control: Database High
+Package: com.fincore.process_status_service.service
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 134 (Access Control: Database) High
+132  @Override
+133  public Integer archiveProcesses(Integer processId, Long processRunId) {
+134  return processRunRepository.changeProcessState(processId, processRunId, Constants.ARCHIVED);
+135  }
+136 
+137  @Override
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 85 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: consume(1)
+From: com.fincore.process_status_service.consumer.TriggerRequestEventConsumer.consu
+me
+File: src/main/java/com/fincore/process_status_service/consumer/TriggerRequestEvent
+Consumer.java:79
+76  )
+77 
+78  @KafkaHandler
+79  public void consume(@NotNull DagRunRequestDTO dagRunRequestDTO, 
+@Header(value="requestId",required = false) String requestIdStr) {
+80  log.info("Event Received From Common Master Service");
+81  TriggerRequestResponse triggerRequestResponse = new TriggerRequestResponse();
+82 
+Sink Details
+Sink: 
+com.fincore.process_status_service.repository.ProcessRunRepository.findProcessRunsByProcessIdAndStatusAndEtlDate()
+Enclosing Method: checkForRunningProcess()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:85
+Taint Flags: NETWORK, NUMBER, PRIMARY_KEY
+82  @Override
+83  public Boolean checkForRunningProcess(Integer processId, LocalDate date) {
+84 
+85  List<ProcessRun> processRuns = processRunRepository.findProcessRunsByProcessIdAndStatusAndEtlDate(processId, 
+Constants.IN_PROGRESS, date);
+86  return !processRuns.isEmpty();
+87  }
+88 
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+12
+Access Control: Database High
+Package: com.fincore.process_status_service.service
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 85 (Access Control: Database) High
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 65 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: com.fincore.process_status_service.repository.ProcessRunRepository.findProc
+essRunByAirflowRunId()
+From: com.fincore.process_status_service.service.ProcessStatusServiceImpl.getProces
+sRunByAirfowRunId
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusService
+Impl.java:468
+465  */
+466  @Override
+467  public ProcessRun getProcessRunByAirfowRunId(String airflowRunId) {
+468  return processRunRepository.findProcessRunByAirflowRunId(airflowRunId);
+469  }
+470 
+471  /**
+Sink Details
+Sink: com.fincore.process_status_service.repository.ProcessRunStageRepository.failAllRunningStage()
+Enclosing Method: endProcess()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:65
+Taint Flags: NUMBER, PRIMARY_KEY
+62 
+63  processRun.setEndTime(TimeUtil.getCurrentTimeStamp());
+64 
+65  Integer processRunStageUpdated = processRunStageRepository.failAllRunningStage(processRun.getProcessRunId(),
+66  "Process Failed Forcefully by user ");
+67  ProcessRun newProcessRun = processRunRepository.save(processRun);
+68 
+URL: null
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 91 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+13
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 91 (Access Control: Database) High
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: approveOrRejectProcess(0)
+From: com.fincore.process_status_service.controller.ProcessStatusController.approve
+OrRejectProcess
+File: src/main/java/com/fincore/process_status_service/controller/ProcessStatusCont
+roller.java:52
+URL: null
+49  }
+50 
+51  @PatchMapping("/approve-reject")
+52  public ApproveRejectResponseDTO approveOrRejectProcess(@Valid @RequestBody ApproveRejectDto 
+approveRejectDto, @RequestHeader("Authorization") String token) {
+53  approveRejectDto.setUserId(jwtUtil.getUserIdFromToken(token));
+54  return processOrchestrationService.approveOrRejectProcess(approveRejectDto);
+55  }
+Sink Details
+Sink: 
+com.fincore.process_status_service.repository.ProcessRunStageRepository.findProcessRunStageByProcessRunIdAndStageIdAndStatus()
+Enclosing Method: getByProcessRunIdAndStageIdAndStatus()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:91
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+88 
+89  @Override
+90  public ProcessRunStage getByProcessRunIdAndStageIdAndStatus(Long processRunId, String stage, Integer status) {
+91  return processRunStageRepository.findProcessRunStageByProcessRunIdAndStageIdAndStatus(processRunId, stage,
+92  status);
+93  }
+94 
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 139 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: approveOrRejectProcess(0)
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+14
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 139 (Access Control: Database) High
+From: com.fincore.process_status_service.controller.ProcessStatusController.approve
+OrRejectProcess
+File: src/main/java/com/fincore/process_status_service/controller/ProcessStatusCont
+roller.java:52
+URL: null
+49  }
+50 
+51  @PatchMapping("/approve-reject")
+52  public ApproveRejectResponseDTO approveOrRejectProcess(@Valid @RequestBody ApproveRejectDto 
+approveRejectDto, @RequestHeader("Authorization") String token) {
+53  approveRejectDto.setUserId(jwtUtil.getUserIdFromToken(token));
+54  return processOrchestrationService.approveOrRejectProcess(approveRejectDto);
+55  }
+Sink Details
+Sink: com.fincore.process_status_service.repository.ProcessRunRepository.getProcessRunByProcessRunId()
+Enclosing Method: getProcessRunByProcessRunId()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:139
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+136 
+137  @Override
+138  public ProcessRun getProcessRunByProcessRunId(Long processRunId) {
+139  return processRunRepository.getProcessRunByProcessRunId(processRunId);
+140  }
+141 
+142  @Override
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 468 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: stopDag(0)
+From: com.fincore.process_status_service.controller.AirflowController.stopDag
+File: src/main/java/com/fincore/process_status_service/controller/AirflowController
+.java:48
+URL: null
+45  }
+46 
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+15
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 468 (Access Control: Database) High
+47  @PostMapping("/stop")
+48  public DagRunResponseDTO stopDag(@RequestBody DagRunRequestDTO request, 
+@RequestHeader("Authorization") String token)
+49  {
+50  request.setTriggeredBy(jwtUtil.getUserIdFromToken(token));
+51  return processOrchestrationService.stopPipeline(request);
+Sink Details
+Sink: com.fincore.process_status_service.repository.ProcessRunRepository.findProcessRunByAirflowRunId()
+Enclosing Method: getProcessRunByAirfowRunId()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:468
+Taint Flags: PRIMARY_KEY, WEB, XSS
+465  */
+466  @Override
+467  public ProcessRun getProcessRunByAirfowRunId(String airflowRunId) {
+468  return processRunRepository.findProcessRunByAirflowRunId(airflowRunId);
+469  }
+470 
+471  /**
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 128 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: trigger(0)
+From: com.fincore.process_status_service.controller.AirflowController.trigger
+File: src/main/java/com/fincore/process_status_service/controller/AirflowController
+.java:32
+URL: null
+29 
+30  @PostMapping("/trigger")
+31  public DagRunResponseDTO trigger(
+32  @Valid @RequestBody DagRunRequestDTO request,
+33  @RequestHeader("Authorization") String token
+34  ) {
+35  log.info("Airflow Trigger controller");
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+16
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 128 (Access Control: Database) High
+Sink Details
+Sink: com.fincore.process_status_service.repository.ProcessRunRepository.getRunId()
+Enclosing Method: getNextRunId()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:128
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+125  }
+126 
+127  public Integer getNextRunId(Integer processId, LocalDate etlDate) {
+128  Integer latestRunId = processRunRepository.getRunId(processId, etlDate);
+129  return (latestRunId == null) ? 1 : latestRunId + 1;
+130  }
+131 
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 596 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: trigger(0)
+From: com.fincore.process_status_service.controller.AirflowController.trigger
+File: src/main/java/com/fincore/process_status_service/controller/AirflowController
+.java:32
+URL: null
+29 
+30  @PostMapping("/trigger")
+31  public DagRunResponseDTO trigger(
+32  @Valid @RequestBody DagRunRequestDTO request,
+33  @RequestHeader("Authorization") String token
+34  ) {
+35  log.info("Airflow Trigger controller");
+Sink Details
+Sink: com.fincore.process_status_service.repository.FincoreProcessRepository.findByProcessId()
+Enclosing Method: verifyDag()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:596
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+593  }
+594 
+595  public FincoreProcess verifyDag(Integer processId) {
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+17
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 596 (Access Control: Database) High
+596  FincoreProcess fincoreProcess = fincoreProcessRepository.findByProcessId(processId);
+597 
+598  if (fincoreProcess == null) {
+599  throw new AirflowIntegrationException("No Dag Found for Process Id" + processId, HttpStatus.NOT_FOUND);
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 85 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: trigger(0)
+From: com.fincore.process_status_service.controller.AirflowController.trigger
+File: src/main/java/com/fincore/process_status_service/controller/AirflowController
+.java:32
+URL: null
+29 
+30  @PostMapping("/trigger")
+31  public DagRunResponseDTO trigger(
+32  @Valid @RequestBody DagRunRequestDTO request,
+33  @RequestHeader("Authorization") String token
+34  ) {
+35  log.info("Airflow Trigger controller");
+Sink Details
+Sink: 
+com.fincore.process_status_service.repository.ProcessRunRepository.findProcessRunsByProcessIdAndStatusAndEtlDate()
+Enclosing Method: checkForRunningProcess()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:85
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+82  @Override
+83  public Boolean checkForRunningProcess(Integer processId, LocalDate date) {
+84 
+85  List<ProcessRun> processRuns = processRunRepository.findProcessRunsByProcessIdAndStatusAndEtlDate(processId, 
+Constants.IN_PROGRESS, date);
+86  return !processRuns.isEmpty();
+87  }
+88 
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+18
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 596 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: stopDag(0)
+From: com.fincore.process_status_service.controller.AirflowController.stopDag
+File: src/main/java/com/fincore/process_status_service/controller/AirflowController
+.java:48
+URL: null
+45  }
+46 
+47  @PostMapping("/stop")
+48  public DagRunResponseDTO stopDag(@RequestBody DagRunRequestDTO request, 
+@RequestHeader("Authorization") String token)
+49  {
+50  request.setTriggeredBy(jwtUtil.getUserIdFromToken(token));
+51  return processOrchestrationService.stopPipeline(request);
+Sink Details
+Sink: com.fincore.process_status_service.repository.FincoreProcessRepository.findByProcessId()
+Enclosing Method: verifyDag()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:596
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+593  }
+594 
+595  public FincoreProcess verifyDag(Integer processId) {
+596  FincoreProcess fincoreProcess = fincoreProcessRepository.findByProcessId(processId);
+597 
+598  if (fincoreProcess == null) {
+599  throw new AirflowIntegrationException("No Dag Found for Process Id" + processId, HttpStatus.NOT_FOUND);
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 669 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: produceGenericEvent(0)
+From: com.fincore.process_status_service.controller.ProcessStatusController.produce
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+19
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 669 (Access Control: Database) High
+GenericEvent
+File: src/main/java/com/fincore/process_status_service/controller/ProcessStatusCont
+roller.java:68
+URL: null
+65  }
+66 
+67  @PostMapping("/generic-event")
+68  public void produceGenericEvent(@RequestBody AirflowDagEvent event) {
+69  processStatusService.handleAirflowEvent(event);
+70  }
+71 
+Sink Details
+Sink: com.fincore.process_status_service.repository.ProcessRunStageRepository.fetchSummary()
+Enclosing Method: handleAirflowEvent()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:669
+Taint Flags: PRIMARY_KEY, WEB, XSS
+666  createAttachment(Constants.SUSPENSE_ATTACHEMENT_TYPE, Constants.SUSPENSE_FILE_NAME, etlDate));
+667  Map<String, Object> payload = new HashMap<>();
+668 
+669  List<ProcessStatusProjection> summaryList = processRunStageRepository.fetchSummary(dagEvent.getProcessRunId(),
+670  dagEvent.getEtlDate());
+671 
+672  Map<String, String> titlesMap = new HashMap<>();
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 134 (Access Control: Database) High
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Data Flow)
+Source Details
+Source: trigger(0)
+From: com.fincore.process_status_service.controller.AirflowController.trigger
+File: src/main/java/com/fincore/process_status_service/controller/AirflowController
+.java:32
+URL: null
+29 
+30  @PostMapping("/trigger")
+31  public DagRunResponseDTO trigger(
+32  @Valid @RequestBody DagRunRequestDTO request,
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+20
+Access Control: Database High
+URL: null
+src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java, 
+line 134 (Access Control: Database) High
+33  @RequestHeader("Authorization") String token
+34  ) {
+35  log.info("Airflow Trigger controller");
+Sink Details
+Sink: com.fincore.process_status_service.repository.ProcessRunRepository.changeProcessState()
+Enclosing Method: archiveProcesses()
+File: src/main/java/com/fincore/process_status_service/service/ProcessStatusServiceImpl.java:134
+Taint Flags: NUMBER, PRIMARY_KEY, WEB
+131 
+132  @Override
+133  public Integer archiveProcesses(Integer processId, Long processRunId) {
+134  return processRunRepository.changeProcessState(processId, processRunId, Constants.ARCHIVED);
+135  }
+136 
+137  @Overrid
