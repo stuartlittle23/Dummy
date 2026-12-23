@@ -1,1 +1,90 @@
+package com.fincore.process_status_service.util;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
+public final class SanitizeUtil {
+
+    public static final String ALLOWED_CHARS =
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-(). ";
+    public static final String ALLOWED_DIGITS = "0123456789";
+
+    private SanitizeUtil() {
+        // Utility class
+    }
+
+    public static String sanitizeSegment(String value, String fieldName) {
+        if (value == null || value.isEmpty() || value.contains("..")
+                || value.indexOf('/') >= 0 || value.indexOf('\\') >= 0) {
+            throw new IllegalArgumentException("Invalid characters in " + fieldName);
+        }
+        StringBuilder clean = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            int idx = ALLOWED_CHARS.indexOf(c);
+            if (idx < 0) {
+                throw new IllegalArgumentException("Invalid character in " + fieldName);
+            }
+            clean.append(ALLOWED_CHARS.charAt(idx));
+        }
+        return clean.toString();
+    }
+
+    public static File resolveSafeFile(String baseDir, String... segments) {
+        Path basePath = Paths.get(new File(baseDir).getPath()).toAbsolutePath().normalize();
+        Path resolved = basePath;
+        if (segments != null) {
+            for (String segment : segments) {
+                String cleanSegment = sanitizeSegment(segment, "path segment");
+                resolved = resolved.resolve(cleanSegment).normalize();
+            }
+        }
+        Path baseWithSep = Paths.get(basePath.toString() + File.separator);
+        if (!resolved.startsWith(baseWithSep) && !resolved.equals(basePath)) {
+            throw new SecurityException("Path traversal attempt detected.");
+        }
+        return resolved.toFile();
+    }
+
+    public static int sanitizeInt(Object rawValue, String fieldName) {
+        if (rawValue == null) {
+            throw new IllegalArgumentException(fieldName + " cannot be null");
+        }
+        String str = rawValue.toString().trim();
+        if (str.isEmpty()) {
+            throw new IllegalArgumentException(fieldName + " cannot be empty");
+        }
+        StringBuilder clean = new StringBuilder(str.length());
+        for (int i = 0; i < str.length(); i++) {
+            char c = str.charAt(i);
+            int idx = ALLOWED_DIGITS.indexOf(c);
+            if (idx < 0) {
+                throw new IllegalArgumentException("Invalid digit in " + fieldName);
+            }
+            clean.append(ALLOWED_DIGITS.charAt(idx));
+        }
+        return Integer.parseInt(clean.toString());
+    }
+
+    public static long sanitizeLong(Object rawValue, String fieldName) {
+        if (rawValue == null) {
+            throw new IllegalArgumentException(fieldName + " cannot be null");
+        }
+        String str = rawValue.toString().trim();
+        if (str.isEmpty()) {
+            throw new IllegalArgumentException(fieldName + " cannot be empty");
+        }
+        StringBuilder clean = new StringBuilder(str.length());
+        for (int i = 0; i < str.length(); i++) {
+            char c = str.charAt(i);
+            int idx = ALLOWED_DIGITS.indexOf(c);
+            if (idx < 0) {
+                throw new IllegalArgumentException("Invalid digit in " + fieldName);
+            }
+            clean.append(ALLOWED_DIGITS.charAt(idx));
+        }
+        return Long.parseLong(clean.toString());
+    }
+}
 
