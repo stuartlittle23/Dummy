@@ -1,1 +1,71 @@
 
+Long safeProcessRunId = SanitizeUtil.sanitizeLong(processRun.getProcessRunId(), "processRunId");
+Integer processRunStageUpdated = processRunStageRepository.failAllRunningStage(safeProcessRunId,
+
+
+
+
+
+Integer safeProcessId = SanitizeUtil.sanitizeInt(processId, "processId");
+List<ProcessRun> processRuns = processRunRepository.findProcessRunsByProcessIdAndStatusAndEtlDate(safeProcessId, Constants.IN_PROGRESS, date);
+
+
+
+
+
+Long safeProcessRunId = SanitizeUtil.sanitizeLong(processRunId, "processRunId");
+String safeStage = SanitizeUtil.sanitizeSegment(stage, "stage");
+Integer safeStatus = SanitizeUtil.sanitizeInt(status, "status");
+return processRunStageRepository.findProcessRunStageByProcessRunIdAndStageIdAndStatus(safeProcessRunId, safeStage,
+        safeStatus);
+
+
+
+
+
+Integer safeProcessId = SanitizeUtil.sanitizeInt(processId, "processId");
+Integer latestRunId = processRunRepository.getRunId(safeProcessId, etlDate);
+
+
+
+
+Integer safeProcessId = SanitizeUtil.sanitizeInt(processId, "processId");
+Integer latestRunId = processRunRepository.getRunId(safeProcessId, etlDate);
+
+
+
+
+Integer safeProcessId = SanitizeUtil.sanitizeInt(processId, "processId");
+Long safeProcessRunId = SanitizeUtil.sanitizeLong(processRunId, "processRunId");
+return processRunRepository.changeProcessState(safeProcessId, safeProcessRunId, Constants.ARCHIVED);
+
+
+
+
+
+String safeAirflowRunId = SanitizeUtil.sanitizeSegment(airflowRunId, "airflowRunId");
+return processRunRepository.findProcessRunByAirflowRunId(safeAirflowRunId);
+
+
+
+
+
+Integer safeProcessId = SanitizeUtil.sanitizeInt(processId, "processId");
+FincoreProcess fincoreProcess = fincoreProcessRepository.findByProcessId(safeProcessId);
+
+if (fincoreProcess == null) {
+    throw new AirflowIntegrationException("No Dag Found for Process Id" + safeProcessId, HttpStatus.NOT_FOUND);
+
+
+
+
+
+
+Long safeProcessRunId = SanitizeUtil.sanitizeLong(dagEvent.getProcessRunId(), "processRunId");
+List<ProcessStatusProjection> summaryList = processRunStageRepository.fetchSummary(safeProcessRunId,
+
+
+
+
+
+
