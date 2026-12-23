@@ -1,2 +1,2 @@
-Long safeProcessRunId = SanitizeUtil.sanitizeLong(approveRejectDto.getProcessRunId(), "processRunId");
-ProcessRun processRun = processRunRepository.getProcessRunByProcessRunId(safeProcessRunId);
+Long safeProcessRunId = SanitizeUtil.sanitizeLong(processRunId, "processRunId");
+return processRunRepository.getProcessRunByProcessRunId(safeProcessRunId);
