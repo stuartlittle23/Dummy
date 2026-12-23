@@ -1,2 +1,143 @@
-Long safeProcessRunId = SanitizeUtil.sanitizeLong(processRunId, "processRunId");
-return processRunRepository.getProcessRunByProcessRunId(safeProcessRunId);
+Engine Breakdown
+Mass Assignment: Insecure Binder Configuration
+Total
+Mass Assignment: Insecure Binder Configuration
+SCA
+2
+2
+WebInspect
+0
+0
+SecurityScope
+0
+0
+Total
+2
+2
+High
+Package: com.fincore.process_status_service.controller
+src/main/java/com/fincore/process_status_service/controller/ProcessStatusController.java, 
+line 73 (Mass Assignment: Insecure Binder Configuration)
+High
+Issue Details
+Kingdom: API Abuse
+Scan Engine: SCA (Structural)
+Sink Details
+Sink: Function: unmappedEvent
+Enclosing Method: unmappedEvent()
+File: src/main/java/com/fincore/process_status_service/controller/ProcessStatusController.java:73
+Taint Flags: 
+70  }
+71 
+72  @PostMapping("/unmapped-event")
+73  public void unmappedEvent(@RequestBody UnmappedCglEvent event) {
+74  processStatusService.handleUnmappedCglEvent(event);
+75  }
+76 }
+src/main/java/com/fincore/process_status_service/controller/ProcessStatusController.java, 
+line 68 (Mass Assignment: Insecure Binder Configuration)
+Issue Details
+High
+Kingdom: API Abuse
+Scan Engine: SCA (Structural)
+Sink Details
+Sink: Function: produceGenericEvent
+Dec 23, 2026, 4:22 PM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+59
+Mass Assignment: Insecure Binder Configuration
+High
+Package: com.fincore.process_status_service.controller
+src/main/java/com/fincore/process_status_service/controller/ProcessStatusController.java, 
+line 68 (Mass Assignment: Insecure Binder Configuration)
+High
+Enclosing Method: produceGenericEvent()
+File: src/main/java/com/fincore/process_status_service/controller/ProcessStatusController.java:68
+Taint Flags: 
+65  }
+66 
+67  @PostMapping("/generic-event")
+68  public void produceGenericEvent(@RequestBody AirflowDagEvent event) {
+69  processStatusService.handleAirflowEvent(event)
+
+
+
+
+
+package com.fincore.process_status_service.controller;
+
+import java.util.List;
+import java.util.Map;
+
+import com.fincore.commonutilities.jwt.JwtUtil;
+import com.fincore.process_status_service.dto.*;
+import com.fincore.process_status_service.model.FincoreProcess;
+import com.fincore.process_status_service.service.ProcessOrchestrationService;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import tools.jackson.core.JacksonException;
+import com.fincore.process_status_service.ResponseVO;
+import com.fincore.process_status_service.service.ProcessStatusService;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
+@RequiredArgsConstructor
+@RestController
+@RequestMapping("/api/process")
+public class ProcessStatusController {
+
+    private final ProcessStatusService processStatusService;
+
+    private final ProcessOrchestrationService processOrchestrationService;
+
+    private final JwtUtil jwtUtil;
+
+    @GetMapping(path = "/processes", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter getProcessData() throws JacksonException {
+        log.info("SSE EMiiter returned");
+        return processOrchestrationService.getProcessDataSSE();
+    }
+
+    @GetMapping(value = {"/processes/data", "/processes/data/{pathId}"})
+    public ResponseEntity<Map<String, Object>> getCurrentProcessData(@RequestParam(required = false) String etlDate, @RequestParam(required = false) Integer processId, @PathVariable(required = false) Integer pathId) {
+        return ResponseEntity.ok(processOrchestrationService.getCurrentData(etlDate, pathId != null ? pathId : processId));
+    }
+
+    @GetMapping("/all-pipelines")
+    public List<FincoreProcess> getAllPipelines() {
+        return processOrchestrationService.getAllPipelines();
+    }
+
+    @PatchMapping("/approve-reject")
+    public ApproveRejectResponseDTO approveOrRejectProcess(@Valid @RequestBody ApproveRejectDto approveRejectDto, @RequestHeader("Authorization") String token) {
+        approveRejectDto.setUserId(jwtUtil.getUserIdFromToken(token));
+        return processOrchestrationService.approveOrRejectProcess(approveRejectDto);
+    }
+
+    @GetMapping("/screen-check")
+    public Boolean checkScreenDependency(@RequestParam(required = true) Integer screenId) {
+        return processOrchestrationService.checkWhetherScreenDependentProcessesAreRunning(screenId);
+    }
+
+    @GetMapping("/waiting-for-approval")
+    public WaitingForApprovalDTO checkWhetherEodIsWaitingForApproval() {
+        return processOrchestrationService.checkWhetherEodIsWaitingForApproval();
+    }
+
+    @PostMapping("/generic-event")
+    public void produceGenericEvent(@RequestBody AirflowDagEvent event) {
+        processStatusService.handleAirflowEvent(event);
+    }
+    
+    @PostMapping("/unmapped-event")
+    public void unmappedEvent(@RequestBody UnmappedCglEvent event) {
+        processStatusService.handleUnmappedCglEvent(event);
+    }
+}
+
