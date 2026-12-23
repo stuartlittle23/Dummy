@@ -1,4 +1,176 @@
-String safeProcessRunId = SanitizeUtil.sanitizeSegment(dagEvent.getProcessRunId(), "processRunId");
-List<ProcessStatusProjection> summaryList = processRunStageRepository.fetchSummary(safeProcessRunId,
-        dagEvent.getEtlDate());
-        
+Recommendation
+Use a custom keystore that only contains the certificates you trust. Example 3: The following example establishes an 
+SSL/TLS connection using a custom keystore that contains only the expected certificates. 
+...
+public static SslContext loadTLSCredentials() throws SSLException {
+        final File serverCACertFile = new File("cert/ca-cert.pem");
+        final File clientCertFile = new File("cert/client-cert.pem");
+        final File clientKeyFile = new File("cert/client-key.pem");
+        return GrpcSslContexts.forClient()
+                .keyManager(clientCertFile, clientKeyFile)
+                .trustManager(serverCACertFile)
+                .build();
+}
+public OtherServiceGrpc.OtherServiceBlockingStub getStub1() throws IOException 
+{
+        final File serverCACertFile = new File("cert/ca-cert.pem");
+        final File clientCertFile = new File("cert/client-cert.pem");
+        final File clientKeyFile = new File("cert/client-key.pem");
+        final TlsChannelCredentials.Builder builder = 
+TlsChannelCredentials.newBuilder()
+                .trustManager(serverCACertFile)
+                .keyManager(clientCertFile, clientKeyFile);
+        final ManagedChannel channel = 
+Grpc.newChannelBuilder("myservice.example.com:443", builder.build()).build();
+        return OtherServiceGrpc.newBlockingStub(channel);
+}
+...
+Issue Summary
+Engine Breakdown
+Insecure SSL: Overly Broad Certificate Trust
+Total
+SCA
+1
+1
+WebInspect
+0
+0
+Dec 23, 2026, 10:04 AM
+© Copyright [2008-2026] Micro Focus or one of its affiliates.
+SecurityScope
+0
+0
+Total
+1
+1
+40
+Insecure SSL: Overly Broad Certificate Trust
+Critical
+Package: com.fincore.process_status_service.config
+src/main/java/com/fincore/process_status_service/config/WebClientConfig.java, line 41 
+(Insecure SSL: Overly Broad Certificate Trust)
+Critical
+Issue Details
+Kingdom: Security Features
+Scan Engine: SCA (Structural)
+Sink Details
+Sink: FunctionCall: trustManager
+Enclosing Method: createInsecureHttpClient()
+File: src/main/java/com/fincore/process_status_service/config/WebClientConfig.java:41
+Taint Flags: 
+38  try {
+39  sslContext = SslContextBuilder
+40  .forClient()
+41  .trustManager(InsecureTrustManagerFactory.INSTANCE) // Trusts all certs
+42  .build();
+43  } catch (SSLException e) {
+44  throw new RuntimeException("Failed to create insecure SSL context", e)
+
+
+
+package com.fincore.process_status_service.config;
+
+import io.netty.channel.ChannelOption;
+import io.netty.handler.ssl.SslContext;
+import io.netty.handler.ssl.SslContextBuilder;
+import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
+import io.netty.handler.timeout.ReadTimeoutHandler;
+import io.netty.handler.timeout.WriteTimeoutHandler;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
+
+import javax.net.ssl.SSLException;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.concurrent.TimeUnit;
+
+@Slf4j
+@Configuration
+@RequiredArgsConstructor
+public class WebClientConfig {
+
+    private final AirflowProperties properties;
+
+
+    /**
+     * Creates a pre-configured HttpClient that trusts all certificates (Insecure).
+     * Includes timeout configurations from properties.
+     */
+    private HttpClient createInsecureHttpClient() {
+        SslContext sslContext;
+        try {
+            sslContext = SslContextBuilder
+                    .forClient()
+                    .trustManager(InsecureTrustManagerFactory.INSTANCE) // Trusts all certs
+                    .build();
+        } catch (SSLException e) {
+            throw new RuntimeException("Failed to create insecure SSL context", e);
+        }
+
+        return HttpClient.create()
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, properties.getConnectTimeout())
+                .responseTimeout(Duration.ofMillis(properties.getReadTimeout()))
+                .secure(ssl -> ssl.sslContext(sslContext))
+                .doOnConnected(conn ->
+                        conn.addHandlerLast(new ReadTimeoutHandler(properties.getReadTimeout(), TimeUnit.MILLISECONDS))
+                                .addHandlerLast(new WriteTimeoutHandler(properties.getReadTimeout(), TimeUnit.MILLISECONDS)));
+    }
+
+
+    @Bean
+    public WebClient airflowWebClient() {
+        log.info("Configuring Airflow WebClient with Base URL: {}", properties.getBaseUrl());
+
+
+        HttpClient httpClient = createInsecureHttpClient();
+
+        return WebClient.builder()
+                .baseUrl(properties.getBaseUrl())
+                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .defaultHeaders(headers ->
+                        headers.setBasicAuth(properties.getUsername(), properties.getAirflowPassword())
+                )
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .build();
+
+
+
+    }
+
+    @Bean
+    public WebClient airflowAuthClient(AirflowProperties props) {
+
+        HttpClient httpClient = createInsecureHttpClient();
+
+        return WebClient.builder()
+                .baseUrl(props.getBaseUrl())
+                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .build();
+    }
+
+
+    @Bean
+    public WebClient airflowApiClient(AirflowProperties props) {
+
+
+        HttpClient httpClient = createInsecureHttpClient();
+
+        return WebClient.builder()
+                .baseUrl(props.getBaseUrl() + props.getApiVersion())
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .build();
+    }
+
+
+}
+
+
