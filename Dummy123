@@ -1,136 +1,141 @@
-# ReportService: Backend Dev Documentation
+//package com.fincore.ReportService.config;
+//
+//import lombok.extern.slf4j.Slf4j;
+//import org.apache.hadoop.fs.FileSystem;
+//import org.springframework.beans.factory.annotation.Value;
+//import org.springframework.context.annotation.Bean;
+//import org.springframework.context.annotation.Configuration;
+//
+//import java.io.IOException;
+//import java.net.URI;
+//import java.net.URISyntaxException;
+//
+//@Configuration
+//@Slf4j
+//public class HadoopConfig {
+//
+//    @Value("${hadoop.fs.nameservice}")
+//    private String nameservice;
+//
+//    @Value("${hadoop.fs.user}")
+//    private String hadoopUser;
+//
+//    @Value("${hadoop.fs.ha.namenodes}")
+//    private String nnIds;
+//
+//    @Value("${hadoop.fs.ha.nn1.rpc}")
+//    private String nn1Rpc;
+//
+//    @Value("${hadoop.fs.ha.nn2.rpc}")
+//    private String nn2Rpc;
+//
+//    @Value("${hadoop.fs.ha.nn3.rpc}")
+//    private String nn3Rpc;
+//
+//    @Bean
+//    public org.apache.hadoop.conf.Configuration hadoopConfiguration() {
+//        log.info("Configuring HDFS HA for Nameservice: {}", nameservice);
+//
+//        org.apache.hadoop.conf.Configuration config = new org.apache.hadoop.conf.Configuration();
+//
+//        // 1. Set the default FileSystem to the logical Nameservice URI
+//        String authority = "hdfs://" + nameservice;
+//        config.set("fs.defaultFS", authority);
+//
+//        // 2. Configure HA Nameservice
+//        config.set("dfs.nameservices", nameservice);
+//        config.set("dfs.ha.namenodes." + nameservice, nnIds); // "nn1,nn2,nn3"
+//
+//        // 3. Configure RPC Addresses for each NameNode
+//        config.set("dfs.namenode.rpc-address." + nameservice + ".nn1", nn1Rpc);
+//        config.set("dfs.namenode.rpc-address." + nameservice + ".nn2", nn2Rpc);
+//        config.set("dfs.namenode.rpc-address." + nameservice + ".nn3", nn3Rpc);
+//
+//        // 4. Configure Failover Provider (UPDATED TO HEDGING)
+//        // RequestHedgingProxyProvider checks multiple NameNodes in parallel to find the Active one faster.
+//        config.set("dfs.client.failover.proxy.provider." + nameservice,
+//                "org.apache.hadoop.hdfs.server.namenode.ha.RequestHedgingProxyProvider");
+//
+//        // 5. Disable FS Cache to prevent singleton lifecycle issues
+//        config.set("fs.hdfs.impl.disable.cache", "true");
+//
+//        // 6. Robustness Settings
+//        // Increase retry counts for HA failover scenarios
+//        config.set("ipc.client.connect.max.retries.on.timeouts", "3");
+//        config.set("dfs.client.failover.max.attempts", "10");
+//        config.set("ipc.client.connect.timeout", "5000"); // 5s timeout
+//
+//        log.info("HDFS HA Configuration complete. Mode: Hedging. Nodes: {}, {}, {}", nn1Rpc, nn2Rpc, nn3Rpc);
+//
+//        return config;
+//    }
+//
+//    @Bean
+//    public FileSystem fileSystem(org.apache.hadoop.conf.Configuration config) {
+//        try {
+//            // Create the FileSystem using the HA config and the specific user
+//            URI logicalUri = new URI("hdfs://" + nameservice);
+//            return FileSystem.get(logicalUri, config, hadoopUser);
+//
+//        } catch (IOException | InterruptedException | URISyntaxException e) {
+//            log.error("CRITICAL: Failed to initialize HDFS HA Connection.", e);
+//            throw new RuntimeException("Could not initialize Hadoop FileSystem", e);
+//        }
+//    }
+//}
+//
 
-## 1. Overview
 
-The Report Service is a Spring Boot microservice responsible for providing role-based access to downloadable report files. It acts as a secure gateway between users and a file system where reports are stored, ensuring that users can only access reports permitted by their assigned roles. The service has integrated date-specific report generation and a notification system to inform users of the report fetching status.
 
-## 2. Architecture
 
-The service follows a standard layered architecture model to separate concerns and improve maintainability.
+package com.fincore.ReportService.config;
 
-- **Controller Layer (ReportController):** Exposes the REST API endpoints. It is responsible for handling HTTP requests, validating incoming data (DTOs), and delegating business logic to the service layer.
-- **Service Layer (ReportServiceImpl):** Contains the core business logic. This includes user authorization, constructing file paths, interacting with the file system, and preparing data for the response. This layer also incorporates the logic for fetching the report start date from application configuration and interacting with the notification service to create user alerts.
-- **Repository Layer (ReportTypeRepository, NotificationRepository):** Manages data persistence using Spring Data JPA. It defines the methods for interacting with the database, including the custom query for the efficient authorization check. A NotificationRepository manages the persistence of user notifications.
-- **Model/Entities (ReportType, Role, Notifications):** JPA entities that map to the database tables and define their relationships. A Notifications entity exists to store user notifications.
-- **DTOs (dto package):** Data Transfer Objects used to define the "shape" of data for API requests and responses. They include validation annotations (`@NotNull`, etc.). The ReportTypeDto includes the report's start date.
-- **Configuration (config package):** Contains configuration classes, such as `SecurityConfig`, for setting up application behavior. A REPORTS_START_DATE_KEY is used to configure the start date for reports.
-- **Exception Handling (advice, exception packages):** Centralized handling of exceptions to ensure consistent and informative API error responses.
-- **HadoopConfig (config package)**: This component establishes and manages the HDFS connection,providing the FileSystem instance used by the service for accessing and streaming report files.
+import lombok.extern.slf4j.Slf4j;
+import org.apache.hadoop.fs.FileSystem;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
-## 3. Database Schema
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 
-The database consists of three main tables to manage reports and role-based permissions.
+@Configuration
+@Slf4j
+public class HadoopConfig {
+    @Value("${hadoop.fs.uri}")
+    private String hadoopFsUri;
+    @Value("${hadoop.fs.user}")
+    private String hadoopUser;
 
-- **ROLES:** Stores information about user roles.
-  ○ ROLE_ID (PK): Unique identifier for the role.
-  ○ ROLE_NAME: The name of the role (e.g., "GLIF", "Auditor").
-- **REPORT_TYPES:** Stores metadata for each type of report.
-  ○ ID (PK): Unique identifier for the report type.
-  ○ REPORT_NAME: The user-friendly display name (e.g., "Daily Balance Sheet").
-  ○ FILE_NAME: The system-level file name pattern used for searching (e.g., "daily_balance_sheet").
-- **REPORT_ROLE_MAPPING:** A join table that manages the many-to-many relationship between REPORT_TYPES and ROLES.
-  ○ REPORT_TYPE_ID (FK): Foreign key to REPORT_TYPES.ID.
-  ○ ROLE_ID (FK): Foreign key to ROLES.ROLE_ID.
-- **NOTIFICATIONS:** A table storing user-facing notifications.
-  ○ ID (PK): Unique identifier for the notification.
-  ○ USER_ID: Foreign key to the user who receives the notification.
-  ○ MESSAGE: The content of the notification (e.g., "Report... fetched successfully").
-  ○ LINK_URL: The URL to which the user is directed (e.g., /glif-Reports).
-  ○ AGGREGATE_ID: A unique identifier for the notification event.
-  ○ EVENT_SOURCE: The source microservice or component of the notification (e.g., "ReportService").
-  ○ CREATED_AT: Timestamp when the notification was created.
-- **APP_CONFIG:** A config table that manages different application configurations. (e.g: DEFAULT_THEME_MODE: dark)
-  ○ ID : Primary key and unique identifier for each configuration entry.
-  ○ CONFIG_KEY : The unique key or name of the application configuration setting. This should follow a consistent naming convention (e.g., UNDERSCORE_SEPERATED).
-  ○ CONFIG_VALUE : The value associated with the configuration key. The data type stored here depends on the corresponding key.
-  ○ DESCRIPTION : A human-readable description providing context, purpose, and potential usage details for the configuration setting.
+    @Bean
+    public FileSystem fileSystem() {
 
-This structure allows a single report to be assigned to multiple roles, and a single role to have access to multiple reports.
+        log.info("Initializing HDFS connection to: {} as user: {}", hadoopFsUri, hadoopUser);
+        org.apache.hadoop.conf.Configuration config = new org.apache.hadoop.conf.Configuration();
 
-## 4. Logic
+        // 1. Set the default FileSystem URI
+        config.set("fs.defaultFS", hadoopFsUri);
 
-### 4.1 Authorization and File Retrieval (`getReport` method)
+        // 2. OPTIMIZATION: Disable client-side permission checking.
+        // This relies on the server to check permissions, preventing local OS user mismatch errors.
+//        config.set("dfs.client.use.datanode.hostname", "true");
 
-The process of downloading a report is highly optimized for security and performance, with user details taken from a validated token.
+        // 3. ROBUSTNESS: Set timeouts (default is often too high or infinite)
+        config.set("ipc.client.connect.timeout", "5000"); // 5 seconds
+        config.set("ipc.client.rpc-timeout.ms", "30000"); // 30 seconds
 
-1.  **Authorization Check and User Identification**:The roleId and userId are derived from a decrypted JSON Web Token (JWT) provided in the request header.
+        // 4. Replication adjustment (optional, prevents warnings in single-node dev setups)
+        // config.set("dfs.replication", "1");
+        try {
+            // Returns a FileSystem instance. The FileSystem class handles caching internally.
+            // Spring will manage the lifecycle (closing it on shutdown).
+            return FileSystem.get(new URI(hadoopFsUri), config, hadoopUser);
 
-    - **Authorization Check**: The service confirms if the user's roleId from the token is mapped to the requested fileName.
-    - **Repository Method**: `boolean existsByFileNameAndRoles_role_id(String fileName, int roleId);`
-    - **Conceptual SQL**: `SELECT 1 FROM report_types rt JOIN report_role_mapping rrm ON rt.id = rrm.report_type_id WHERE rt.file_name = ? AND rrm.role_id = ?`
-    - **Result**: This query returns a simple `true` or `false` to confirm authorization.
+        } catch (IOException | InterruptedException | URISyntaxException e) {
 
-2.  **Security Obfuscation**: If the exists query returns `false`, or if the token is invalid, the service throws an `AccessDeniedException` or an appropriate authentication   exception.
-
-3.  **Dynamic File Path Construction**:
-
-    - The base path for all reports is configured via the `glif.reports.base-path` property in `application.properties`.
-    - The service dynamically constructs the full path by appending the request date (e.g., `.../reports/2025-10-15`).
-    - A file name prefix is then created using the report's `fileName` and the formatted date (e.g., `daily_balance_sheet_15102025`).
-
-4.  **File Search and Encoding**: The service streams the contents of the target directory, finds the first file matching the generated prefix.
-
-5. **Notification Handling:** After the file retrieval attempt, the service interacts with the notification system to inform the user (userId from token) of the outcome.
-  - **Successful Retrieval:** A notification with the message "Report [fileNamePrefix] fetched successfully for the selected date: [date]" is created and stored in the notifications table.
-  - **Failed Retrieval:** A notification with the message "Report [fileNamePrefix] not available for the selected date: [date]" is created and stored in the notifications table.
-  - **Streaming Error:** Generated if an I/0 failure occurs during HDFS file reading or ZIP streaming.
-
-6. **HDFS Connection**: The service connects to Hadoop to locate and read report files directly from the cluster instead of the local filesystem.
-   Functions involved:
-   FileSystem fileSystem() → from HadoopConfig
-   `fileSystem.exists(path)` ,`fileSystem.listStatus(path)`,`fileSystem.open(path)`.
-
-7. **ZIP Streaming Logic**:
-   The service dynamically compresses and streams all matching HDFS report files as a single ZIP archive, enabling efficient multi-file delivery without intermediate storage.
-   Functions used:
-   `StreamingResponseBody`,`ZipOutputStream`,`zipOut.putNextEntry()`,`hdfsFileSystem.open()`,`StreamUtils.copy()`.
-
-## 4.2 Date Functionality (getReportTypes method)
-
-The getReportTypes method retrieves the roleId from the decrypted token to fetch the list of report types available to the authenticated user in db.
-  
-- **`getReportTypes(int roleId)`**: When a user requests the list of reports, the service fetches the roleId from the JWT in the request header and also fetches the dynamic start date from APP_CONFIG table.
-- **`getStartDateFromAppConfig()`**: A private method retrieves the REPORTS_START_DATE_KEY from the AppConfig table.
-- **Error Handling**: If the AppConfig is missing the REPORTS_START_DATE_KEY, a ResourceNotFoundException is thrown to prevent improper date validation.
-
-This start date will be used to restrict the user in the client side while selecting the date from the date picker.
-
-### 4.3 API Responses
-
-- **`ApiResponseWrapper`**: This `ResponseBodyAdvice` intercepts all successful responses from any `@ RestController`. It wraps the original return value inside the standard `ApiResponse` object, ensuring a consistent success format across the API without requiring repetitive code in controllers.
-- **`GlobalExceptionHandler`**: This `@ControllerAdvice` catches predefined exceptions (e.g., `ResourceNotFoundException`, `MethodArgumentNotValidException`) and formats them into the standard `ApiResponse` structure with `success: false`. This centralizes error handling and guarantees a consistent error format.
-
-## 5. Testing
-
-Test cases are implemented to ensure the correct functionality of the system.
-
-- **`getReportTypesTest()`**: A unit test that checks whether getReportTypes correctly provides the list of report types for a given role and includes the dynamically fetched start date.
-- **`getReportTest()`**: A unit test that checks the end-to-end report fetching process, including:
-  - Successfully retrieving a file when it is present in the directory.
-  - Recording a "successful" notification in the notifications table upon successful retrieval.
-  - Handling the scenario where a file is not present.
-  - Recording a "not available" notification in the notifications table when the file is missing.
-
-[//]: # (todo)
-## 6. Configuration 
-
-Key configuration properties are located in `src/main/resources/application.properties`.
-
-- **`glif.reports.base-path`**: (Crucial) The absolute path to the root directory where reports are stored. This path must be configured correctly for each environment (dev, staging, prod).
-* **`reports.start.date.key`**: A key used to retrieve the starting date for the report date-picker from the AppConfig table.
-- **`server.port`**: The port on which the application runs.
-- **`spring.datasource.*`**: Standard Spring Data source configuration for connecting to the database.
-- **`HadoopConfig`**:A dedicated HadoopConfig class initialises the HDFS FileSystem using configured properties such as `hadoop.fs.uri` , `hadoop.fs.user` , `spring.mvc.async.request-timeout` also Supports long-running ZIP streaming for large files.
-
-## 7. Security
-
-### Current Implementation
-
-- The `SecurityConfig` class is configured to be stateless (`SessionCreationPolicy.STATELESS`), which is appropriate for a REST API.
-- Currently, all endpoints under `/reports/**` are publicly accessible (`.permitAll()`). **This is suitable for development but must be changed for production.**
-
-### Future Work
-
-1. application.properties profiling and add correct server path
-2. secure all other endpoints (actuator for dev, prod environments).
-
+            log.error("CRITICAL: Failed to connect to HDFS at {}", hadoopFsUri, e);
+            throw new RuntimeException("Could not initialize Hadoop FileSystem", e);
+        }
+    }
+}
