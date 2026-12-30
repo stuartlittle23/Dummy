@@ -48,3 +48,71 @@ public class CGLMasterWithSegment {
     private SegmentCodeMaster segment;
 
 }
+
+
+
+package com.tcs.fincore.CommonMasterService.model;
+
+
+import java.time.LocalDateTime;
+import java.util.Date;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import java.math.BigDecimal;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Entity
+@Table(name = "CURRENCY_MASTER")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+
+public class CurrencyMasterModel {
+ 
+     @Id
+     @Column(name = "CURRENCY_CODE", nullable = false, unique = true, length = 3)
+     private String currencyCode;
+
+     @Column(name = "CURRENCY_NAME", nullable = false, length = 50)
+     private String currencyName;
+
+     @Column(name = "FLAG", nullable = false)
+     private Integer flag;
+
+     @Column(name = "CURRENCY_RATE")
+     private BigDecimal currencyRate;
+
+     @Column(name = "RATE_DATE")
+     private Date rateDate;
+
+     @Column(name = "CREATED_AT", updatable = false)
+     private LocalDateTime createdAt;
+
+     @Column(name = "UPDATED_AT")
+     private LocalDateTime updatedAt;
+
+     @PrePersist
+     
+     protected void onCreate() {
+         this.createdAt = LocalDateTime.now();
+         this.updatedAt = LocalDateTime.now();
+     }
+
+     @PreUpdate
+     protected void onUpdate() {
+         this.updatedAt = LocalDateTime.now();
+     }
+ 
+ 
+ 
+}
+
