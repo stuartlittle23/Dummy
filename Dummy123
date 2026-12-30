@@ -1,220 +1,39 @@
-package com.tcs.fincore.CommonMasterService.export;
-
-import com.tcs.fincore.CommonMasterService.model.CGLMasterWithSegment;
-import com.tcs.fincore.CommonMasterService.repository.CGLMasterWithSegmentRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
-
-import java.util.List;
-import java.util.Locale;
-
-@Component
-@RequiredArgsConstructor
-public class CglExportStrategy implements MasterExport<CGLMasterWithSegment> {
-
-    private final CGLMasterWithSegmentRepository repo;
-
-    @Override public String type() { return "CGL"; }
-    @Override public String sheet() { return "CGL Master"; }
-    @Override public String filePrefix() { return "Fincore_CGLS"; }
-    @Override public List<CGLMasterWithSegment> data() { return repo.findAll(); }
-
-    @Override
-    public List<Column<CGLMasterWithSegment>> columns() {
-        return List.of(
-                new Column<>("CGL Number", CGLMasterWithSegment::getCglNumber),
-                new Column<>("Description", CGLMasterWithSegment::getDescription),
-                new Column<>("Comp 1", CGLMasterWithSegment::getComp1),
-                new Column<>("Comp 2", CGLMasterWithSegment::getComp2),
-                new Column<>("Segment Code", CGLMasterWithSegment::getSegmentCode),
-                new Column<>("Segment Description", c -> c.getSegment() != null ? c.getSegment().getDescription() : ""),
-                new Column<>("AC Classification", c -> acClassificationLabel(c.getAcClassification())),
-                new Column<>("Balance Forward", c -> MasterExport.incExc(c.getBalFwd())),
-                new Column<>("Status", c -> MasterExport.active(c.getStatus())),
-                new Column<>("Open Date", CGLMasterWithSegment::getOpenDate),
-                new Column<>("Close Date", CGLMasterWithSegment::getCloseDate),
-                new Column<>("Balance Compare", c -> MasterExport.yesNo(c.getBalCompare())),
-                new Column<>("Manual Posting", c -> MasterExport.yesNo(c.getManualPosting()))
-        );
+    @GetMapping("/zone-codes")
+    public List<ZoneMaster> getZoneCodes() {
+        log.info("Received request to fetch all Zone Codes");
+        return service.getZoneCodes();
     }
 
-    private static String acClassificationLabel(String code) {
-        if (code == null || code.isBlank()) {
-            return "";
-        }
-        return switch (code.trim().toUpperCase(Locale.ROOT)) {
-            case "A" -> "Asset";
-            case "L" -> "Liability";
-            case "I" -> "Income";
-            case "E" -> "Expense";
-            case "M" -> "Memo A/c";
-            default -> code.trim();
-        };
-    }
+package com.tcs.fincore.CommonMasterService.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
+
+@Getter
+@Setter
+@Entity
+@Table(name = "ZONE_MASTER")
+public class ZoneMaster {
+	
+	@Id
+    @Column(name = "ID")
+    private String id;
+
+    @Column(name = "ZONE_DESC")
+    private String description;
+	
 }
 
 
 
-package com.tcs.fincore.CommonMasterService.export;
+seviceimpl code 
+	}
 
-import com.tcs.fincore.CommonMasterService.model.BranchMaster;
-import com.tcs.fincore.CommonMasterService.repository.BranchMasterRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
-
-import java.util.List;
-import java.util.Locale;
-
-@Component
-@RequiredArgsConstructor
-public class BranchExportStrategy implements MasterExport<BranchMaster> {
-
-    private final BranchMasterRepository repo;
-
-    @Override public String type() { return "BRANCH"; }
-    @Override public String sheet() { return "Branch Master"; }
-    @Override public String filePrefix() { return "Fincore_Branches"; }
-    @Override public List<BranchMaster> data() { return repo.findAll(); }
-
-    @Override
-    public List<Column<BranchMaster>> columns() {
-        return List.of(
-                new Column<>("Branch Code", BranchMaster::getCode),
-                new Column<>("Branch Name", BranchMaster::getName),
-                new Column<>("Circle Code", BranchMaster::getCircleCode),
-                new Column<>("State", BranchMaster::getState),
-                new Column<>("City", BranchMaster::getCity),
-                new Column<>("Address", BranchMaster::getAddress),
-                new Column<>("Pin Code", BranchMaster::getPinCode),
-                new Column<>("Phone Number", BranchMaster::getPhoneNumber),
-                new Column<>("Email ID", BranchMaster::getEmailId),
-                new Column<>("NMR Code", BranchMaster::getNmrCode),
-                new Column<>("Status", b -> MasterExport.active(b.getStatus())),
-                new Column<>("CPC Flag", b -> MasterExport.yesNo(b.getCpcFlag())),
-                new Column<>("Food Credit Flag", b -> MasterExport.yesNo(b.getFoodCreditFlag())),
-                new Column<>("Currency Chest Flag", b -> MasterExport.yesNo(b.getCurrChestFlag())),
-                new Column<>("Branch Type", b -> branchTypeLabel(b.getBranchType())),
-                new Column<>("Open Date", BranchMaster::getOpenDate),
-                new Column<>("Close Date", BranchMaster::getCloseDate),
-                new Column<>("Merged With Branch", BranchMaster::getMergedWithBranch),
-                new Column<>("Merge Date", BranchMaster::getMergeDate),
-                new Column<>("Last Change Date", BranchMaster::getLastChangeDate)
-        );
-    }
-
-    private static String branchTypeLabel(String code) {
-        if (code == null || code.isBlank()) {
-            return "";
-        }
-        return switch (code.trim().toUpperCase(Locale.ROOT)) {
-            case "A" -> "Automatic";
-            case "M" -> "Manual";
-            default -> code.trim();
-        };
-    }
-}
-
-
-
-package com.tcs.fincore.CommonMasterService.export;
-
-import com.tcs.fincore.CommonMasterService.model.SegmentCodeMaster;
-import com.tcs.fincore.CommonMasterService.repository.SegmentCodeMasterRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
-
-import java.util.List;
-
-@Component
-@RequiredArgsConstructor
-public class SegmentExportStrategy implements MasterExport<SegmentCodeMaster> {
-
-    private final SegmentCodeMasterRepository repo;
-
-    @Override public String type() { return "SEGMENT"; }
-    @Override public String sheet() { return "Segment Master"; }
-    @Override public String filePrefix() { return "Fincore_Segments"; }
-    @Override public List<SegmentCodeMaster> data() { return (List<SegmentCodeMaster>) repo.findAll(); }
-
-    @Override
-    public List<Column<SegmentCodeMaster>> columns() {
-        return List.of(
-                new Column<>("Segment Code", SegmentCodeMaster::getSegmentCode),
-                new Column<>("Description", SegmentCodeMaster::getDescription)
-        );
-    }
-}
-
-
-package com.tcs.fincore.CommonMasterService.export;
-
-import com.tcs.fincore.CommonMasterService.model.CircleMaster;
-import com.tcs.fincore.CommonMasterService.repository.CircleMasterRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
-
-import java.util.List;
-
-@Component
-@RequiredArgsConstructor
-public class CircleExportStrategy implements MasterExport<CircleMaster> {
-
-    private final CircleMasterRepository repo;
-
-    @Override public String type() { return "CIRCLE"; }
-    @Override public String sheet() { return "Circle Master"; }
-    @Override public String filePrefix() { return "Fincore_Circles"; }
-    @Override public List<CircleMaster> data() { return repo.findAll(); }
-
-    @Override
-    public List<Column<CircleMaster>> columns() {
-        return List.of(
-                new Column<>("Circle Code", c -> c.circleCode),
-                new Column<>("Circle Name", c -> c.circleName),
-                new Column<>("Zone Code", c -> c.zoneCode),
-                new Column<>("Created Date", c -> c.createdDate)
-        );
-    }
-}
-
-
-package com.tcs.fincore.CommonMasterService.export;
-
-import com.tcs.fincore.CommonMasterService.model.CurrencyMasterModel;
-import com.tcs.fincore.CommonMasterService.repository.CurrencyMasterRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
-
-import java.util.List;
-
-@Component
-@RequiredArgsConstructor
-public class CurrencyExportStrategy implements MasterExport<CurrencyMasterModel> {
-
-    private final CurrencyMasterRepository repo;
-
-    @Override public String type() { return "CURRENCY"; }
-    @Override public String sheet() { return "Currency Master"; }
-    @Override public String filePrefix() { return "Fincore_Currencies"; }
-    @Override public List<CurrencyMasterModel> data() { return (List<CurrencyMasterModel>) repo.findAll(); }
-
-    @Override
-    public List<Column<CurrencyMasterModel>> columns() {
-        return List.of(
-                new Column<>("Currency Code", CurrencyMasterModel::getCurrencyCode),
-                new Column<>("Currency Name", CurrencyMasterModel::getCurrencyName),
-                new Column<>("Flag", c -> MasterExport.active(c.getFlag())),
-                new Column<>("Currency Rate", CurrencyMasterModel::getCurrencyRate),
-                new Column<>("Rate Date", CurrencyMasterModel::getRateDate),
-                new Column<>("Created At", CurrencyMasterModel::getCreatedAt),
-                new Column<>("Updated At", CurrencyMasterModel::getUpdatedAt)
-        );
-    }
-}
-
-
-
-
-
-
-
+	@Override
+	public List<ZoneMaster> getZoneCodes() {
+		return zoneMasterRepository.findAll();
+	}
