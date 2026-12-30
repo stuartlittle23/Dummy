@@ -1,39 +1,61 @@
-    @GetMapping("/zone-codes")
-    public List<ZoneMaster> getZoneCodes() {
-        log.info("Received request to fetch all Zone Codes");
-        return service.getZoneCodes();
+package com.tcs.fincore.CommonMasterService.export;
+
+import com.tcs.fincore.CommonMasterService.model.CircleMaster;
+import com.tcs.fincore.CommonMasterService.model.ZoneMaster;
+import com.tcs.fincore.CommonMasterService.repository.CircleMasterRepository;
+import com.tcs.fincore.CommonMasterService.repository.ZoneMasterRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Component
+@RequiredArgsConstructor
+public class CircleExportStrategy implements MasterExport<CircleMaster> {
+
+    private final CircleMasterRepository repo;
+    private final ZoneMasterRepository zoneMasterRepository;
+
+    private final ThreadLocal> zoneDescriptionCache = new ThreadLocal<>();
+
+    @Override public String type() { return "CIRCLE"; }
+    @Override public String sheet() { return "Circle Master"; }
+    @Override public String filePrefix() { return "Fincore_Circles"; }
+
+    @Override
+    public List<CircleMaster> data() {
+        Map<String, String> zoneMap = zoneMasterRepository.findAll().stream()
+                .filter(z -> z.getId() != null && z.getDescription() != null)
+                .collect(Collectors.toMap(
+                        z -> z.getId().trim(),
+                        z -> z.getDescription().trim(),
+                        (existing, duplicate) -> existing
+                ));
+        zoneDescriptionCache.set(zoneMap);
+        return repo.findAll();
     }
 
-package com.tcs.fincore.CommonMasterService.model;
+    @Override
+    public List<Column<CircleMaster>> columns() {
+        return List.of(
+                new Column<>("Circle Code", c -> c.circleCode),
+                new Column<>("Circle Name", c -> c.circleName),
+                new Column<>("Zone Code", c -> resolveZoneDescription(c.zoneCode)),
+                new Column<>("Created Date", c -> c.createdDate)
+        );
+    }
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import lombok.Getter;
-import lombok.Setter;
-
-@Getter
-@Setter
-@Entity
-@Table(name = "ZONE_MASTER")
-public class ZoneMaster {
-	
-	@Id
-    @Column(name = "ID")
-    private String id;
-
-    @Column(name = "ZONE_DESC")
-    private String description;
-	
+    private String resolveZoneDescription(String zoneCode) {
+        if (zoneCode == null || zoneCode.isBlank()) {
+            return "";
+        }
+        String key = zoneCode.trim();
+        Map<String, String> zoneMap = zoneDescriptionCache.get();
+        if (zoneMap == null) {
+            return key;
+        }
+        return zoneMap.getOrDefault(key, key);
+    }
 }
-
-
-
-seviceimpl code 
-	}
-
-	@Override
-	public List<ZoneMaster> getZoneCodes() {
-		return zoneMasterRepository.findAll();
-	}
