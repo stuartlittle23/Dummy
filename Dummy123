@@ -1,1 +1,21 @@
+package com.tcs.fincore.CommonMasterService.export;
+
+import java.util.List;
+import java.util.function.Function;
+
+public interface MasterExport<T> {
+    String type();
+    String sheet();
+    String filePrefix();
+    List<Column<T>> columns();
+    List<T> data();
+
+    record Column<T>(String header, Function<T, Object> value) {}
+
+    static String active(Integer v) { return v == null ? "" : v == 1 ? "Active" : "Inactive"; }
+    static String active(Boolean v) { return v == null ? "" : v ? "Active" : "Inactive"; }
+    static String yesNo(Integer v)  { return v == null ? "" : v == 1 ? "Yes" : "No"; }
+    static String yesNo(Boolean v)  { return v == null ? "" : v ? "Yes" : "No"; }
+    static String incExc(Integer v)  { return v == null ? "" : v == 1 ? "Include" : "Exclude"; }
+}
 
