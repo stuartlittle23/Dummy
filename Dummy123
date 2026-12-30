@@ -1,295 +1,149 @@
-@Override
-	public PaginatedResponseDto<CommonRequestDto> searchLhoTransfers(SearchRequest request) {
-		log.info("Searching Common Requests for REQ_TYPE: YEAR_END_PROFIT_TRANSFER");
+public interface CurrencyMasterRepository extends CrudRepository<CurrencyMasterModel, String> {
 
-		// Set up Pagination & Sorting
-		Sort.Direction direction = (request.getSortOrder() != null && request.getSortOrder().equalsIgnoreCase("DESC"))
-				? Sort.Direction.DESC
-				: Sort.Direction.ASC;
-		String sortField = (request.getSortField() != null) ? request.getSortField() : "requestDate";
+	@Query(nativeQuery = true, value = """
+			SELECT CURRENCY_CODE FROM CURRENCY_MASTER
+			""")
+	List<String> findAllCurrency();
 
-		PageRequest pageRequest = PageRequest.of(request.getPage(), request.getSize(), Sort.by(direction, sortField));
+	List<CurrencyCodeNameOnly> findAllBy();
 
-		// Business Rule: Hard filter for LHO_TRANSFER
-		Specification<CommonRequest> lhoTypeSpec = (root, query, cb) -> cb.equal(root.get("requestType"),
-				"YEAR_END_PROFIT_TRANSFER");
+	@Query("SELECT c.currencyCode, c.currencyName FROM CurrencyMasterModel c")
+	List<Object[]> fetchCurrencies();
 
-		// Combine with dynamic UI filters using your GenericSpecification
-		Specification<CommonRequest> finalSpec = lhoTypeSpec.and(GenericSpecification.build(request.getFilters()));
-
-		Page<CommonRequest> page = commonRequestRepository.findAll(finalSpec, pageRequest);
-
-		if (page.isEmpty()) {
-			throw new NoDataFoundException("No YEAR_END_PROFIT records found.");
-		}
-
-		List<CommonRequestDto> dtoList = page.getContent().stream()
-				.map(this::mapToRequestDto)
-				.toList();
-
-		return new PaginatedResponseDto<>(
-				page.getNumber(),
-				page.getTotalPages(),
-				page.getSize(),
-				page.getTotalElements(),
-				direction.name(),
-				dtoList);
-	}
-
-	@Override
-	public CommonRequestDto getLhoTransferById(Long id) {
-		CommonRequest entity = commonRequestRepository.findById(id)
-				.orElseThrow(() -> new NoDataFoundException("Request " + id + " not found."));
-
-		// Enforce type check for security
-		if (!"YEAR_END_PROFIT_TRANSFER".equalsIgnoreCase(entity.getRequestType())) {
-			throw new IllegalArgumentException("Access Denied: Record is not an LHO Transfer.");
-		}
-
-		return mapToRequestDto(entity);
-	}
-
-	/**
-	 * Helper Mapper: Entity to DTO
-	 */
-	private CommonRequestDto mapToRequestDto(CommonRequest entity) {
-		return CommonRequestDto.builder()
-				.id(entity.getId())
-				.requestType(entity.getRequestType())
-				.changeType(entity.getChangeType())
-				.status(entity.getStatus())
-				.requestDate(entity.getRequestDate())
-				.creatorId(entity.getCreatorId())
-				.creatorRemarks(entity.getCreatorRemarks())
-				.executionDate(entity.getExecutionDate())
-				.executionRemarks(entity.getExecutionRemarks())
-				.executorId(entity.getExecutorId())
-				.executorRemarks(entity.getExecutorRemarks())
-				.payload(entity.getPayload())
-				.targetId(entity.getTargetId())
-				.build();
-	}
-
-	@Override
-	@Transactional
-	public Object getOrGenerateLhoSummary(Long id) {
-		log.info("Processing LHO Summary request for ID: {}", id);
-
-		// --- STEP 1: CACHE CHECK ---
-		Optional<LhoTransferSummary> cached = lhoSummaryRepository.findById(id);
-		if (cached.isPresent()) {
-			try {
-				JsonNode node = objectMapper.readTree(cached.get().getPayload());
-				// Check if it's the new structure and has a valid totalAmount
-				if (node.has("circleWiseDetails") && node.get("totalAmount").asDouble() != 0) {
-					return objectMapper.treeToValue(node, LhoSummaryResponseDto.class);
-				}
-			} catch (Exception e) {
-				log.warn("Refreshing cache for ID: {}", id);
-			}
-		}
-
-		// --- STEP 2: AGGREGATE USING NEW JOIN QUERY ---
-		List<Object[]> aggregatedData = plTransferRepository.getAggregatedSummary();
-		if (aggregatedData.isEmpty()) {
-			return LhoSummaryResponseDto.builder()
-					.totalAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
-					.totalRecordCount(0)
-					.circleWiseDetails(Collections.emptyMap())
-					.build();
-		}
-
-		// --- STEP 3: MAPPING & CALCULATION ---
-		Map<String, BigDecimal> summaryMap = new HashMap<>();
-		BigDecimal runningTotal = BigDecimal.ZERO;
-
-		for (Object[] row : aggregatedData) {
-			// row[0] is now the CIRCLE_NAME from the database (or null if LEFT JOIN missed)
-			String circleName = (row[0] != null) ? String.valueOf(row[0]) : "UNKNOWN_CIRCLE";
-
-			// Convert with high precision
-			BigDecimal totalPL = (row[1] != null)
-					? new BigDecimal(row[1].toString())
-					: BigDecimal.ZERO;
-
-			runningTotal = runningTotal.add(totalPL);
-
-			// Put the Circle Name and the Balance into the map
-			summaryMap.put(circleName, totalPL.setScale(2, RoundingMode.HALF_UP));
-		}
-
-		// --- STEP 4: CONSTRUCT RESPONSE ---
-		LhoSummaryResponseDto responseDto = LhoSummaryResponseDto.builder()
-				.totalAmount(runningTotal.setScale(2, RoundingMode.HALF_UP))
-				.totalRecordCount(summaryMap.size()) // Count of unique circles
-				.circleWiseDetails(summaryMap)
-				.build();
-
-		// --- STEP 5: PERSIST ---
-		try {
-			String jsonPayload = objectMapper.writeValueAsString(responseDto);
-			LhoTransferSummary summaryEntity = LhoTransferSummary.builder()
-					.id(id)
-					.payload(jsonPayload)
-					.build();
-
-			lhoSummaryRepository.save(summaryEntity);
-			return responseDto;
-		} catch (Exception e) {
-			log.error("Serialization failed: {}", e.getMessage());
-			throw new RuntimeException("Error persisting LHO Summary.");
-		}
-	}
-
-	@Override
-	public YearEndTransferEligibilityDto checkYearEndProfitTransferEligibility() {
-		log.info("Evaluating eligibility for YEAR_END_PROFIT_TRANSFER...");
-
-		// Check if ANY request exists that is either in Queue ('Q') or Accepted ('A')
-		boolean isAlreadyProcessingOrCompleted = commonRequestRepository.existsByRequestTypeAndStatusIn(
-				"YEAR_END_PROFIT_TRANSFER",
-				List.of("Q", "A") // Using modern Java List.of()
-		);
-
-		// Business Rule: If it exists in Q or A, return false (not eligible). Otherwise
-		// true.
-		boolean isEligible = !isAlreadyProcessingOrCompleted;
-
-		log.info("Year End Profit Transfer Eligibility: {}", isEligible);
-
-		return YearEndTransferEligibilityDto.builder()
-				.isEligible(isEligible)
-				.build();
-	}
-
-	// This method will fetch all the data in Source Flag Table and return to FE.
-	@Override
-	public List<SourceFlag> findSourceFlags() {
-		return sourceFlagRepo.findAll();
-	}
-
-	@Override
-	public GlccValidationResponse validateGlcc(
-			GlccValidationRequest dto) {
-
-		List<String> errors = new ArrayList<>();
-
-		String glcc = dto.getGlcc();
-
-		if (glcc == null || glcc.trim().isEmpty()) {
-			return GlccValidationResponse.builder()
-					.valid(false)
-					.errors(List.of("GLCC cannot be blank"))
-					.build();
-		}
-
-		glcc = glcc.trim();
-		// Validate GLCC format
-		if (!glcc.matches("^[0-9]{5}[A-Z]{3}[0-9]{10}$")) {
-			return GlccValidationResponse.builder()
-					.valid(false)
-					.errors(List.of(
-							"Invalid format. Expected: 5 digits Branch, 3 Letters Currency, 10 digits CGL (e.g., 12345ABC1234567890)."))
-					.build();
-		}
-
-		String circleCode = dto.getCircleCode();
-
-		if (circleCode == null || circleCode.trim().isEmpty()) {
-			return GlccValidationResponse.builder()
-					.valid(false)
-					.errors(List.of("Circle code cannot be blank"))
-					.build();
-		}
-
-		// Extract GLCC components
-		String branchCode = glcc.substring(0, 5);
-		String currencyCode = glcc.substring(5, 8);
-		String cglNumber = glcc.substring(8, 18);
-
-		// Sanitize request-derived values
-		String safeCircleCode =
-				sanitizeSegment(circleCode.trim(), "circleCode");
-
-		String safeBranchCode =
-				sanitizeSegment(branchCode, "branchCode");
-
-		String safeCurrencyCode =
-				sanitizeSegment(currencyCode, "currencyCode");
-
-		String safeCglNumber =
-				sanitizeSegment(cglNumber, "cglNumber");
-
-		// Database lookups using sanitized values
-		BranchMaster branch = branchMasterRepository
-				.findByCode(safeCircleCode, safeBranchCode);
-
-		CurrencyMasterModel currency = currencyMasterRepo
-				.findByCurrencyCode(safeCurrencyCode);
-
-		CGLMaster cgl = cglMasterRepository
-				.findByCglNumber(safeCglNumber);
-
-		// Validate database records
-		if (branch == null) {
-			errors.add("Invalid Branch");
-		}
-
-		if (currency == null) {
-			errors.add("Invalid Currency");
-		}
-
-		if (cgl == null) {
-			errors.add("Invalid CGL");
-		}
-
-		if (!errors.isEmpty()) {
-			return GlccValidationResponse.builder()
-					.valid(false)
-					.errors(errors)
-					.build();
-		}
-
-		// Build successful response
-		return GlccValidationResponse.builder()
-				.valid(true)
-
-				.branchCode(branch.getCode())
-				.branchName(branch.getName())
-
-				.currencyCode(currency.getCurrencyCode())
-				.currencyName(currency.getCurrencyName())
-
-				.cglNumber(cgl.getCglNumber())
-				.cglDescription(cgl.getDescription())
-
-				.message("Valid GLCC")
-				.build();
-	}
+	CurrencyMasterModel findByCurrencyCode(String currencyCode);
+}
 
 
-	public static String sanitizeSegment(String value, String fieldName) {
+@Repository
+public interface CircleMasterRepository extends JpaRepository<CircleMaster,String>{
+        @Query(nativeQuery = true, value = """
+			select CIRCLE_CODE,CIRCLE_NAME,CREATED_DATE,ZONE_CODE from CIRCLE_MASTER where ZONE_CODE =:zone_code
+			""")
+    List<CircleMaster> findByZoneCodes(@Param("zone_code") String zoneCode);
+    
+    
+    List<CircleCodeNameOnly> findTop100ByCircleCodeContainingIgnoreCaseOrCircleNameContainingIgnoreCase(
+                String circleCode, 
+                String circleName);
 
-		if (value == null || value.isEmpty() || value.contains("..")) {
-			throw new IllegalArgumentException(
-					"Invalid characters in " + fieldName);
-		}
+        Page<CircleMaster> findAll(Pageable pageable);
+        
+	
+}
 
-		StringBuilder clean = new StringBuilder(value.length());
 
-		for (int i = 0; i < value.length(); i++) {
-			char c = value.charAt(i);
+@Repository
+public interface CGLMasterWithSegmentRepository extends JpaRepository<CGLMasterWithSegment, String> {
 
-			int idx = CommonConstants.ALLOWED_CHARS.indexOf(c);
+    // @Query(value = "SELECT c FROM CGLMasterWithSegment c JOIN FETCH c.segment s"
+    // + "WHERE LOWER(c.cglNumber) LIKE LOWER(CONCAT('%', :text, '%'))"
+    // + "OR LOWER(c.description) LIKE LOWER(CONCAT('%', :text , '%'))", countQuery
+    // = "SELECT COUNT(c) FROM CGLMasterWithSegment c"
+    // + "WHERE LOWER(c.cglNumber) LIKE LOWER(CONCAT('%', :text, '%'))"
+    // + "OR LOWER(c.description) LIKE LOWER(CONCAT('%', :text , '%'))")
+    // Page<CGLMasterWithSegment> searchAlongWithSegment(@Param("text") String text,
+    // Pageable pageable);
 
-			if (idx < 0) {
-				throw new IllegalArgumentException(
-						"Invalid character in " + fieldName);
-			}
+    Page<CGLMasterWithSegment> findByCglNumberContainingIgnoreCaseOrDescriptionContainingIgnoreCase(
+            @Param("text") String text, String Description, Pageable pageable);
 
-			clean.append(CommonConstants.ALLOWED_CHARS.charAt(idx));
-		}
+}
 
-		return clean.toString();
-	}
+
+
+public interface CGLMasterRepository extends JpaRepository<CGLMaster, String>,
+        JpaSpecificationExecutor<CGLMaster> {
+
+    @Query(nativeQuery = true, value = """
+            SELECT CGL_NUMBER FROM CGL_MASTER
+            """)
+    List<String> findAllCGLNumbers();
+
+    List<CGLCodeDescriptionOnly>
+    findBycglNumberContainingIgnoreCaseOrDescriptionContainingIgnoreCase(
+            String cglNumber,
+            String description);
+
+    @Query("SELECT c.cglNumber, c.description FROM CGLMaster c")
+    List<Object[]> fetchCgls();
+
+    @Query("SELECT c FROM CGLMaster c WHERE c.cglNumber = :cglNumber")
+    CGLMaster findByCglNumber(@Param("cglNumber") String cglNumber);
+}
+
+
+
+
+
+ublic interface BranchMasterRepository
+                extends JpaRepository<BranchMaster, String>, JpaSpecificationExecutor<BranchMaster> {
+
+        List<BranchCodeNameOnly> findTop100ByCodeContainingIgnoreCaseOrNameContainingIgnoreCase(
+                        String code,
+                        String name);
+
+        // @Query(value = "SELECT b.CODE as code, b.NAME as name FROM BRANCH_MASTER b "
+        // +
+        // "WHERE (:circleCode IS NULL OR b.CIRCLE_CODE = :circleCode) " +
+        // "AND (" +
+        // " (:code IS NULL AND :name IS NULL) " +
+        // " OR " +
+        // " (:code IS NOT NULL AND UPPER(b.CODE) LIKE UPPER(:code)) " +
+        // " OR " +
+        // " (:name IS NOT NULL AND UPPER(b.NAME) LIKE UPPER(:name))" +
+        // ")", nativeQuery = true)
+        // List<BranchCodeNameOnly> findBranches(
+        // @Param("code") String code,
+        // @Param("name") String name,
+        // @Param("circleCode") String circleCode,
+        // Pageable pageable);
+
+        @Query(value = """
+                        SELECT b.CODE as code, b.NAME as name
+                        FROM BRANCH_MASTER b
+                        WHERE (
+                        :circleType IS NULL
+                        OR :circleType = 'ALL'
+                        OR (:circleType = 'FOREIGN' AND b.CIRCLE_CODE = '021')
+                        OR (:circleType = 'DOMESTIC' AND b.CIRCLE_CODE <> '021')
+                        OR (
+                        :circleType NOT IN ('ALL', 'DOMESTIC', 'FOREIGN')
+                        AND b.CIRCLE_CODE = :circleType
+                        )
+                        )
+                        AND (
+                        (:code IS NULL AND :name IS NULL)
+                        OR (:code IS NOT NULL AND UPPER(b.CODE) LIKE UPPER(:code))
+                        OR (:name IS NOT NULL AND UPPER(b.NAME) LIKE UPPER(:name))
+                        )
+                        """, nativeQuery = true)
+        List<BranchCodeNameOnly> findBranches(
+                        @Param("code") String code,
+                        @Param("name") String name,
+                        @Param("circleType") String circleType,
+                        Pageable pageable);
+
+        Page<BranchMaster> findAll(Pageable pageable);
+
+        // Boolean findByCode(String branchCode);
+
+        @Query(nativeQuery = true, value = """
+                        SELECT * FROM BRANCH_MASTER WHERE CIRCLE_CODE =:circle_code
+                        """)
+        Page<BranchMaster> findByCircleCodes(@Param("circle_code") String circleCode, Pageable pageable);
+
+        @Query("SELECT b.code, b.name FROM BranchMaster b")
+        List<Object[]> fetchBranches();
+
+        @Query(nativeQuery = true, value = """
+                        SELECT CODE FROM BRANCH_MASTER
+                        """)
+        List<String> findAllBranches();
+
+        @Query(nativeQuery = true, value = """
+                        SELECT * FROM BRANCH_MASTER b
+                        WHERE (
+                        :circleCode IS NULL OR b.CIRCLE_CODE = :circleCode) AND b.CODE = :branchCode
+                        """)
+        BranchMaster findByCode(@Param("circleCode") String circleCode, @Param("branchCode") String branchCode);
 }
