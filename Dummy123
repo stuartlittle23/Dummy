@@ -18,22 +18,26 @@ public class CircleExportStrategy implements MasterExport<CircleMaster> {
     private final CircleMasterRepository repo;
     private final ZoneMasterRepository zoneMasterRepository;
 
-    private final ThreadLocal> zoneDescriptionCache = new ThreadLocal<>();
+    private final ThreadLocal> zoneCache = new ThreadLocal<>();
 
-    @Override public String type() { return "CIRCLE"; }
-    @Override public String sheet() { return "Circle Master"; }
-    @Override public String filePrefix() { return "Fincore_Circles"; }
+    @Override
+    public String type() {
+        return "CIRCLE";
+    }
+
+    @Override
+    public String sheet() {
+        return "Circle Master";
+    }
+
+    @Override
+    public String filePrefix() {
+        return "Fincore_Circles";
+    }
 
     @Override
     public List<CircleMaster> data() {
-        Map<String, String> zoneMap = zoneMasterRepository.findAll().stream()
-                .filter(z -> z.getId() != null && z.getDescription() != null)
-                .collect(Collectors.toMap(
-                        z -> z.getId().trim(),
-                        z -> z.getDescription().trim(),
-                        (existing, duplicate) -> existing
-                ));
-        zoneDescriptionCache.set(zoneMap);
+        zoneCache.set(loadZoneDescriptions());
         return repo.findAll();
     }
 
@@ -47,15 +51,27 @@ public class CircleExportStrategy implements MasterExport<CircleMaster> {
         );
     }
 
+    public void clearCache() {
+        zoneCache.remove();
+    }
+
+    private Map<String, String> loadZoneDescriptions() {
+        return zoneMasterRepository.findAll().stream()
+                .filter(z -> z.getId() != null && z.getDescription() != null)
+                .collect(Collectors.toMap(
+                        z -> z.getId().trim(),
+                        z -> z.getDescription().trim(),
+                        (existing, duplicate) -> existing
+                ));
+    }
+
     private String resolveZoneDescription(String zoneCode) {
         if (zoneCode == null || zoneCode.isBlank()) {
             return "";
         }
+
         String key = zoneCode.trim();
-        Map<String, String> zoneMap = zoneDescriptionCache.get();
-        if (zoneMap == null) {
-            return key;
-        }
-        return zoneMap.getOrDefault(key, key);
+        Map<String, String> zoneMap = zoneCache.get();
+        return zoneMap != null ? zoneMap.getOrDefault(key, key) : key;
     }
 }
