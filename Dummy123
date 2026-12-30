@@ -1,145 +1,162 @@
-package com.tcs.fincore.CommonMasterService.export;
-
-import com.tcs.fincore.CommonMasterService.model.*;
-import com.tcs.fincore.CommonMasterService.repository.*;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
-
-import java.util.List;
-
-public final class MasterExportStrategies {
-
-    private MasterExportStrategies() {}
-
-    @Component
-    @RequiredArgsConstructor
-    public static class Cgl implements MasterExport<CGLMasterWithSegment> {
-        private final CGLMasterWithSegmentRepository repo;
-
-        @Override public String type() { return "CGL"; }
-        @Override public String sheet() { return "CGL Master"; }
-        @Override public String filePrefix() { return "cgl_master"; }
-        @Override public List<CGLMasterWithSegment> data() { return repo.findAll(); }
-
-        @Override
-        public List<Column<CGLMasterWithSegment>> columns() {
-            return List.of(
-                    new Column<>("CGL Number", CGLMasterWithSegment::getCglNumber),
-                    new Column<>("Description", CGLMasterWithSegment::getDescription),
-                    new Column<>("Comp 1", CGLMasterWithSegment::getComp1),
-                    new Column<>("Comp 2", CGLMasterWithSegment::getComp2),
-                    new Column<>("Segment Code", CGLMasterWithSegment::getSegmentCode),
-                    new Column<>("Segment Description", c -> c.getSegment() != null ? c.getSegment().getDescription() : ""),
-                    new Column<>("AC Classification", CGLMasterWithSegment::getAcClassification),
-                    new Column<>("Balance Forward", c -> MasterExport.incExc(c.getBalFwd())),
-                    new Column<>("Def Bal Type", CGLMasterWithSegment::getDefBalType),
-                    new Column<>("Status", c -> MasterExport.active(c.getStatus())),
-                    new Column<>("Open Date", CGLMasterWithSegment::getOpenDate),
-                    new Column<>("Close Date", CGLMasterWithSegment::getCloseDate),
-                    new Column<>("Balance Compare", c -> MasterExport.yesNo(c.getBalCompare())),
-                    new Column<>("Manual Posting", c -> MasterExport.yesNo(c.getManualPosting()))
-            );
-        }
-    }
-
-    @Component
-    @RequiredArgsConstructor
-    public static class Branch implements MasterExport<BranchMaster> {
-        private final BranchMasterRepository repo;
-
-        @Override public String type() { return "BRANCH"; }
-        @Override public String sheet() { return "Branch Master"; }
-        @Override public String filePrefix() { return "branch_master"; }
-        @Override public List<BranchMaster> data() { return repo.findAll(); }
-
-        @Override
-        public List<Column<BranchMaster>> columns() {
-            return List.of(
-                    new Column<>("Branch Code", BranchMaster::getCode),
-                    new Column<>("Branch Name", BranchMaster::getName),
-                    new Column<>("Circle Code", BranchMaster::getCircleCode),
-                    new Column<>("State", BranchMaster::getState),
-                    new Column<>("City", BranchMaster::getCity),
-                    new Column<>("Address", BranchMaster::getAddress),
-                    new Column<>("Pin Code", BranchMaster::getPinCode),
-                    new Column<>("Phone Number", BranchMaster::getPhoneNumber),
-                    new Column<>("Email ID", BranchMaster::getEmailId),
-                    new Column<>("NMR Code", BranchMaster::getNmrCode),
-                    new Column<>("Status", b -> MasterExport.active(b.getStatus())),
-                    new Column<>("CPC Flag", b -> MasterExport.yesNo(b.getCpcFlag())),
-                    new Column<>("Food Credit Flag", b -> MasterExport.yesNo(b.getFoodCreditFlag())),
-                    new Column<>("Currency Chest Flag", b -> MasterExport.yesNo(b.getCurrChestFlag())),
-                    new Column<>("Branch Type", BranchMaster::getBranchType),
-                    new Column<>("Open Date", BranchMaster::getOpenDate),
-                    new Column<>("Close Date", BranchMaster::getCloseDate),
-                    new Column<>("Merged With Branch", BranchMaster::getMergedWithBranch),
-                    new Column<>("Merge Date", BranchMaster::getMergeDate),
-                    new Column<>("Last Change Date", BranchMaster::getLastChangeDate)
-            );
-        }
-    }
-
-    @Component
-    @RequiredArgsConstructor
-    public static class Segment implements MasterExport<SegmentCodeMaster> {
-        private final SegmentCodeMasterRepository repo;
-
-        @Override public String type() { return "SEGMENT"; }
-        @Override public String sheet() { return "Segment Master"; }
-        @Override public String filePrefix() { return "segment_master"; }
-        @Override public List<SegmentCodeMaster> data() { return (List<SegmentCodeMaster>) repo.findAll(); }
-
-        @Override
-        public List<Column<SegmentCodeMaster>> columns() {
-            return List.of(
-                    new Column<>("Segment Code", SegmentCodeMaster::getSegmentCode),
-                    new Column<>("Description", SegmentCodeMaster::getDescription)
-            );
-        }
-    }
-
-    @Component
-    @RequiredArgsConstructor
-    public static class Circle implements MasterExport<CircleMaster> {
-        private final CircleMasterRepository repo;
-
-        @Override public String type() { return "CIRCLE"; }
-        @Override public String sheet() { return "Circle Master"; }
-        @Override public String filePrefix() { return "circle_master"; }
-        @Override public List<CircleMaster> data() { return repo.findAll(); }
-
-        @Override
-        public List<Column<CircleMaster>> columns() {
-            return List.of(
-                    new Column<>("Circle Code", c -> c.circleCode),
-                    new Column<>("Circle Name", c -> c.circleName),
-                    new Column<>("Zone Code", c -> c.zoneCode),
-                    new Column<>("Created Date", c -> c.createdDate)
-            );
-        }
-    }
-
-    @Component
-    @RequiredArgsConstructor
-    public static class Currency implements MasterExport<CurrencyMasterModel> {
-        private final CurrencyMasterRepository repo;
-
-        @Override public String type() { return "CURRENCY"; }
-        @Override public String sheet() { return "Currency Master"; }
-        @Override public String filePrefix() { return "currency_master"; }
-        @Override public List<CurrencyMasterModel> data() { return (List<CurrencyMasterModel>) repo.findAll(); }
-
-        @Override
-        public List<Column<CurrencyMasterModel>> columns() {
-            return List.of(
-                    new Column<>("Currency Code", CurrencyMasterModel::getCurrencyCode),
-                    new Column<>("Currency Name", CurrencyMasterModel::getCurrencyName),
-                    new Column<>("Flag", c -> MasterExport.active(c.getFlag())),
-                    new Column<>("Currency Rate", CurrencyMasterModel::getCurrencyRate),
-                    new Column<>("Rate Date", CurrencyMasterModel::getRateDate),
-                    new Column<>("Created At", CurrencyMasterModel::getCreatedAt),
-                    new Column<>("Updated At", CurrencyMasterModel::getUpdatedAt)
-            );
-        }
-    }
-}
+level":"INFO","service":"CommonMasterService","traceId":"7eeaa6d3-68d3-492a-86a0-80ba787426ca","userId":"1015698","clientIp":"10.0.19.37","apiPath":"/api/masters/export","class":"c.f.c.logging.MdcLoggingFilter","message":"API Execution Completed - Method: GET | URL: http://10.0.19.37:2000/api/masters/export?requestType=BRANCH | Status: 401","stack_trace":""}
+2026-12-30 17:22:22.449 ERROR [http-nio-2000-exec-2] c.t.f.C.e.GlobalExceptionHandler: Unhandled exception occurred 
+java.lang.IllegalArgumentException: Missing X-Request-Type header
+        at com.tcs.fincore.CommonMasterService.service.MasterExportService.export(MasterExportService.java:31)
+        at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+        at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+        at org.springframework.aop.support.AopUtils.invokeJoinpointUsingReflection(AopUtils.java:359)
+        at org.springframework.aop.framework.ReflectiveMethodInvocation.invokeJoinpoint(ReflectiveMethodInvocation.java:190)
+        at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:158)
+        at org.springframework.transaction.interceptor.TransactionInterceptor$1.proceedWithInvocation(TransactionInterceptor.java:133)
+        at org.springframework.transaction.interceptor.TransactionAspectSupport.invokeWithinTransaction(TransactionAspectSupport.java:371)
+        at org.springframework.transaction.interceptor.TransactionInterceptor.invoke(TransactionInterceptor.java:130)
+        at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:179)
+        at org.springframework.aop.interceptor.ExposeInvocationInterceptor.invoke(ExposeInvocationInterceptor.java:96)
+        at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:179)
+        at org.springframework.aop.aspectj.MethodInvocationProceedingJoinPoint.proceed(MethodInvocationProceedingJoinPoint.java:82)
+        at com.fincore.commonutilities.aspect.GlobalResilienceAspect.lambda$applyResilience$0(GlobalResilienceAspect.java:60)
+        at io.github.resilience4j.retry.Retry.lambda$decorateSupplier$5(Retry.java:301)
+        at io.github.resilience4j.circuitbreaker.CircuitBreaker.lambda$decorateSupplier$5(CircuitBreaker.java:194)
+        at com.fincore.commonutilities.aspect.GlobalResilienceAspect.applyResilience(GlobalResilienceAspect.java:73)
+        at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+        at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+        at org.springframework.aop.aspectj.AbstractAspectJAdvice.invokeAdviceMethodWithGivenArgs(AbstractAspectJAdvice.java:648)
+        at org.springframework.aop.aspectj.AbstractAspectJAdvice.invokeAdviceMethod(AbstractAspectJAdvice.java:630)
+        at org.springframework.aop.aspectj.AspectJAroundAdvice.invoke(AspectJAroundAdvice.java:70)
+        at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:179)
+        at org.springframework.aop.framework.CglibAopProxy$DynamicAdvisedInterceptor.intercept(CglibAopProxy.java:714)
+        at com.tcs.fincore.CommonMasterService.service.MasterExportService$$SpringCGLIB$$0.export(<generated>)
+        at com.tcs.fincore.CommonMasterService.Controller.MasterExportController.export(MasterExportController.java:27)
+        at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+        at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+        at org.springframework.web.method.support.InvocableHandlerMethod.doInvoke(InvocableHandlerMethod.java:252)
+        at org.springframework.web.method.support.InvocableHandlerMethod.invokeForRequest(InvocableHandlerMethod.java:184)
+        at org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHandlerMethod.invokeAndHandle(ServletInvocableHandlerMethod.java:117)
+        at org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.invokeHandlerMethod(RequestMappingHandlerAdapter.java:934)
+        at org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.handleInternal(RequestMappingHandlerAdapter.java:853)
+        at org.springframework.web.servlet.mvc.method.AbstractHandlerMethodAdapter.handle(AbstractHandlerMethodAdapter.java:86)
+        at org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:963)
+        at org.springframework.web.servlet.DispatcherServlet.doService(DispatcherServlet.java:866)
+        at org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:1000)
+        at org.springframework.web.servlet.FrameworkServlet.doGet(FrameworkServlet.java:892)
+        at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:637)
+        at org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:874)
+        at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:725)
+        at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:132)
+        at org.apache.tomcat.websocket.server.WsFilter.doFilter(WsFilter.java:59)
+        at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111)
+        at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:108)
+        at org.springframework.security.web.FilterChainProxy.lambda$doFilterInternal$2(FilterChainProxy.java:235)
+        at org.springframework.security.web.ObservationFilterChainDecorator$FilterObservation$SimpleFilterObservation.lambda$wrap$1(ObservationFilterChainDecorator.java:491)
+        at org.springframework.security.web.ObservationFilterChainDecorator$AroundFilterObservation$SimpleAroundFilterObservation.lambda$wrap$1(ObservationFilterChainDecorator.java:353)
+        at org.springframework.security.web.ObservationFilterChainDecorator.lambda$wrapSecured$0(ObservationFilterChainDecorator.java:84)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:131)
+        at org.springframework.security.web.access.intercept.AuthorizationFilter.doFilter(AuthorizationFilter.java:101)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.access.ExceptionTranslationFilter.doFilter(ExceptionTranslationFilter.java:126)
+        at org.springframework.security.web.access.ExceptionTranslationFilter.doFilter(ExceptionTranslationFilter.java:120)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.session.SessionManagementFilter.doFilter(SessionManagementFilter.java:132)
+        at org.springframework.security.web.session.SessionManagementFilter.doFilter(SessionManagementFilter.java:86)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.authentication.AnonymousAuthenticationFilter.doFilter(AnonymousAuthenticationFilter.java:101)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter.doFilter(SecurityContextHolderAwareRequestFilter.java:181)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.savedrequest.RequestCacheAwareFilter.doFilter(RequestCacheAwareFilter.java:63)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at com.fincore.commonutilities.security.ContextRbacFilter.doFilterInternal(ContextRbacFilter.java:127)
+        at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at com.fincore.commonutilities.logging.MdcLoggingFilter.doFilterInternal(MdcLoggingFilter.java:83)
+        at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.authentication.logout.LogoutFilter.doFilter(LogoutFilter.java:110)
+        at org.springframework.security.web.authentication.logout.LogoutFilter.doFilter(LogoutFilter.java:96)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.web.filter.CorsFilter.doFilterInternal(CorsFilter.java:91)
+        at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.header.HeaderWriterFilter.doHeadersAfter(HeaderWriterFilter.java:91)
+        at org.springframework.security.web.header.HeaderWriterFilter.doFilterInternal(HeaderWriterFilter.java:76)
+        at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.context.SecurityContextHolderFilter.doFilter(SecurityContextHolderFilter.java:82)
+        at org.springframework.security.web.context.SecurityContextHolderFilter.doFilter(SecurityContextHolderFilter.java:69)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.context.request.async.WebAsyncManagerIntegrationFilter.doFilterInternal(WebAsyncManagerIntegrationFilter.java:62)
+        at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.session.DisableEncodeUrlFilter.doFilterInternal(DisableEncodeUrlFilter.java:42)
+        at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+        at org.springframework.security.web.ObservationFilterChainDecorator$AroundFilterObservation$SimpleAroundFilterObservation.lambda$wrap$0(ObservationFilterChainDecorator.java:336)
+        at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:227)
+        at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+        at org.springframework.security.web.FilterChainProxy.doFilterInternal(FilterChainProxy.java:237)
+        at org.springframework.security.web.FilterChainProxy.doFilter(FilterChainProxy.java:195)
+        at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:113)
+        at org.springframework.web.filter.ServletRequestPathFilter.doFilter(ServletRequestPathFilter.java:52)
+        at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:113)
+        at org.springframework.web.filter.CompositeFilter.doFilter(CompositeFilter.java:74)
+        at org.springframework.security.config.annotation.web.configuration.WebSecurityConfiguration$CompositeFilterChainProxy.doFilter(WebSecurityConfiguration.java:317)
+        at org.springframework.web.filter.DelegatingFilterProxy.invokeDelegate(DelegatingFilterProxy.java:355)
+        at org.springframework.web.filter.DelegatingFilterProxy.doFilter(DelegatingFilterProxy.java:272)
+        at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111)
+        at org.springframework.web.filter.RequestContextFilter.doFilterInternal(RequestContextFilter.java:100)
+        at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+        at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111)
+        at org.springframework.web.filter.FormContentFilter.doFilterInternal(FormContentFilter.java:93)
+        at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+        at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111)
+        at org.springframework.web.filter.ServerHttpObservationFilter.doFilterInternal(ServerHttpObservationFilter.java:110)
+        at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+        at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111)
+        at org.springframework.web.filter.CharacterEncodingFilter.doFilterInternal(CharacterEncodingFilter.java:199)
+        at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+        at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111)
+        at org.apache.catalina.core.StandardWrapperValve.invoke(StandardWrapperValve.java:164)
+        at org.apache.catalina.core.StandardContextValve.invoke(StandardContextValve.java:77)
+        at org.apache.catalina.authenticator.AuthenticatorBase.invoke(AuthenticatorBase.java:540)
+        at org.apache.catalina.core.StandardHostValve.invoke(StandardHostValve.java:115)
+        at org.apache.catalina.valves.ErrorReportValve.invoke(ErrorReportValve.java:86)
+        at org.apache.catalina.core.StandardEngineValve.invoke(StandardEngineValve.java:71)
+        at org.apache.catalina.connector.CoyoteAdapter.service(CoyoteAdapter.java:348)
+        at org.apache.coyote.http11.Http11Processor.service(Http11Processor.java:413)
+        at org.apache.coyote.AbstractProcessorLight.process(AbstractProcessorLight.java:71)
+        at org.apache.coyote.AbstractProtocol$ConnectionHandler.process(AbstractProtocol.java:1321)
+        at org.apache.tomcat.util.net.NioEndpoint$SocketProcessor.doRun(NioEndpoint.java:2203)
+        at org.apache.tomcat.util.net.SocketProcessorBase.run(SocketProcessorBase.java:74)
+        at org.apache.tomcat.util.threads.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:995)
+        at org.apache.tomcat.util.threads.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:481)
+        at org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run(TaskThread.java:74)
+        at java.base/java.lang.Thread.run(Thread.java:1570)
+{"@timestamp":"2026-12-30T17:22:22.4498617+05:30","level":"ERROR","service":"CommonMasterService","traceId":"6481c90a-3c22-4c0d-848c-d6abb5ec081e","userId":"1015698","clientIp":"10.0.19.37","apiPath":"/api/masters/export","class":"c.t.f.C.exception.GlobalExceptionHandler","message":"Unhandled exception occurred","stack_trace":"java.lang.IllegalArgumentException: Missing X-Request-Type header\r\n\tat com.tcs.fincore.CommonMasterService.service.MasterExportService.export(MasterExportService.java:31)\r\n\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)\r\n\tat java.base/java.lang.reflect.Method.invoke(Method.java:580)\r\n\tat org.springframework.aop.support.AopUtils.invokeJoinpointUsingReflection(AopUtils.java:359)\r\n\tat org.springframework.aop.framework.ReflectiveMethodInvocation.invokeJoinpoint(ReflectiveMethodInvocation.java:190)\r\n\tat org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:158)\r\n\tat org.springframework.transaction.interceptor.TransactionInterceptor$1.proceedWithInvocation(TransactionInterceptor.java:133)\r\n\tat org.springframework.transaction.interceptor.TransactionAspectSupport.invokeWithinTransaction(TransactionAspectSupport.java:371)\r\n\tat org.springframework.transaction.interceptor.TransactionInterceptor.invoke(TransactionInterceptor.java:130)\r\n\tat org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:179)\r\n"}
+2026-12-30 17:22:22.524 INFO  [http-nio-2000-exec-2] c.f.c.l.MdcLoggingFilter: API Execution Completed - Method: GET | URL: http://10.0.19.37:2000/api/masters/export?requestType=BRANCH | Status: 500 
+{"@timestamp":"2026-12-30T17:22:22.5240255+05:30","level":"INFO","service":"CommonMasterService","traceId":"6481c90a-3c22-4c0d-848c-d6abb5ec081e","userId":"1015698","clientIp":"10.0.19.37","apiPath":"/api/masters/export","class":"c.f.c.logging.MdcLoggingFilter","message":"API Execution Completed - Method: GET | URL: http://10.0.
