@@ -1,104 +1,159 @@
-package com.tcs.fincore.CommonMasterService.config;
+package com.tcs.fincore.CommonMasterService.export;
 
-import com.fincore.commonutilities.config.CommonSecurityConfig;
-import com.fincore.commonutilities.config.RedisConfig;
-import com.fincore.commonutilities.config.ResilienceConfig;
-import com.fincore.commonutilities.encryption.DatabaseEncryptionHibernateConfig;
-import com.fincore.commonutilities.jwt.JwtUtil;
-import com.fincore.commonutilities.logging.MdcLoggingFilter;
-import com.fincore.commonutilities.security.ContextRbacFilter;
-import com.fincore.commonutilities.security.DecryptRequestBodyAdvice;
-import com.fincore.commonutilities.util.AesEncryptionUtil;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import com.tcs.fincore.CommonMasterService.model.*;
+import com.tcs.fincore.CommonMasterService.repository.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
-/**
- * Common Security Configuration.
- * * Aligned with the "Distributed Gateway" architecture.
- * It uses the ContextRbacFilter from Common Utilities to enforce:
- * 1. Token Validity
- * 2. Single Session (Redis check)
- * 3. RBAC Permissions
- * Enforces Centralised Mdc Logging Filter, RESILIENCE4J Retry and Circuit Breaker
- */
-@Configuration
-@EnableWebSecurity
-@Import({
-        RedisConfig.class,
-        JwtUtil.class,
-        CommonSecurityConfig.class,
-        ResilienceConfig.class,
-        AesEncryptionUtil.class,
-        DecryptRequestBodyAdvice.class,
-        DatabaseEncryptionHibernateConfig.class
-})
-public class SecurityConfig {
+import java.util.List;
 
-    @Autowired
-    private StringRedisTemplate redisTemplate;
+public final class MasterExportStrategies {
 
-    @Autowired
-    private JwtUtil jwtUtil;
+    private MasterExportStrategies() {}
 
-    @Autowired
-    private CommonSecurityConfig commonSecurityConfig;
+    @Component
+    @RequiredArgsConstructor
+    public static class Cgl implements MasterExport<CGLMasterWithSegment> {
+        private final CGLMasterWithSegmentRepository repo;
 
-    // --- 1. Define Filters as Beans (Explicitly) ---
+        @Override public String type() { return "CGL"; }
+        @Override public String sheet() { return "CGL Master"; }
+        @Override public String filePrefix() { return "Fincore_CGLS"; }
+        @Override public List<CGLMasterWithSegment> data() { return repo.findAll(); }
 
-    @Bean
-    public MdcLoggingFilter mdcLoggingFilter() {
-        return new MdcLoggingFilter(jwtUtil);
+        @Override
+        public List<Column<CGLMasterWithSegment>> columns() {
+            return List.of(
+                    new Column<>("CGL Number", CGLMasterWithSegment::getCglNumber),
+                    new Column<>("Description", CGLMasterWithSegment::getDescription),
+                    new Column<>("Comp 1", CGLMasterWithSegment::getComp1),
+                    new Column<>("Comp 2", CGLMasterWithSegment::getComp2),
+                    new Column<>("Segment Code", CGLMasterWithSegment::getSegmentCode),
+                    new Column<>("Segment Description", c -> c.getSegment() != null ? c.getSegment().getDescription() : ""),
+                    new Column<>("AC Classification", CGLMasterWithSegment::getAcClassification),
+                    new Column<>("Balance Forward", c -> MasterExport.incExc(c.getBalFwd())),
+                    // new Column<>("Def Bal Type", CGLMasterWithSegment::getDefBalType),
+                    new Column<>("Status", c -> MasterExport.active(c.getStatus())),
+                    new Column<>("Open Date", CGLMasterWithSegment::getOpenDate),
+                    new Column<>("Close Date", CGLMasterWithSegment::getCloseDate),
+                    new Column<>("Balance Compare", c -> MasterExport.yesNo(c.getBalCompare())),
+                    new Column<>("Manual Posting", c -> MasterExport.yesNo(c.getManualPosting()))
+            );
+        }
     }
 
-    @Bean
-    public ContextRbacFilter contextRbacFilter() {
-        return new ContextRbacFilter(redisTemplate, jwtUtil);
+    @Component
+    @RequiredArgsConstructor
+    public static class Branch implements MasterExport<BranchMaster> {
+        private final BranchMasterRepository repo;
+
+        @Override public String type() { return "BRANCH"; }
+        @Override public String sheet() { return "Branch Master"; }
+        @Override public String filePrefix() { return "Fincore_Branches"; }
+        @Override public List<BranchMaster> data() { return repo.findAll(); }
+
+        @Override
+        public List<Column<BranchMaster>> columns() {
+            return List.of(
+                    new Column<>("Branch Code", BranchMaster::getCode),
+                    new Column<>("Branch Name", BranchMaster::getName),
+                    new Column<>("Circle Code", BranchMaster::getCircleCode),
+                    new Column<>("State", BranchMaster::getState),
+                    new Column<>("City", BranchMaster::getCity),
+                    new Column<>("Address", BranchMaster::getAddress),
+                    new Column<>("Pin Code", BranchMaster::getPinCode),
+                    new Column<>("Phone Number", BranchMaster::getPhoneNumber),
+                    new Column<>("Email ID", BranchMaster::getEmailId),
+                    new Column<>("NMR Code", BranchMaster::getNmrCode),
+                    new Column<>("Status", b -> MasterExport.active(b.getStatus())),
+                    new Column<>("CPC Flag", b -> MasterExport.yesNo(b.getCpcFlag())),
+                    new Column<>("Food Credit Flag", b -> MasterExport.yesNo(b.getFoodCreditFlag())),
+                    new Column<>("Currency Chest Flag", b -> MasterExport.yesNo(b.getCurrChestFlag())),
+                    new Column<>("Branch Type", BranchMaster::getBranchType),
+                    new Column<>("Open Date", BranchMaster::getOpenDate),
+                    new Column<>("Close Date", BranchMaster::getCloseDate),
+                    new Column<>("Merged With Branch", BranchMaster::getMergedWithBranch),
+                    new Column<>("Merge Date", BranchMaster::getMergeDate),
+                    new Column<>("Last Change Date", BranchMaster::getLastChangeDate)
+            );
+        }
     }
 
-    // --- 2. Prevent Global Registration ---
-    // This stops "The Filter class ... does not have a registered order" error
+    @Component
+    @RequiredArgsConstructor
+    public static class Segment implements MasterExport<SegmentCodeMaster> {
+        private final SegmentCodeMasterRepository repo;
 
-    @Bean
-    public FilterRegistrationBean<MdcLoggingFilter> mdcFilterRegistration(MdcLoggingFilter filter) {
-        FilterRegistrationBean<MdcLoggingFilter> registration = new FilterRegistrationBean<>(filter);
-        registration.setEnabled(false); // Disable global chain
-        return registration;
+        @Override public String type() { return "SEGMENT"; }
+        @Override public String sheet() { return "Segment Master"; }
+        @Override public String filePrefix() { return "Fincore_Segments"; }
+        @Override public List<SegmentCodeMaster> data() { return (List<SegmentCodeMaster>) repo.findAll(); }
+
+        @Override
+        public List<Column<SegmentCodeMaster>> columns() {
+            return List.of(
+                    new Column<>("Segment Code", SegmentCodeMaster::getSegmentCode),
+                    new Column<>("Description", SegmentCodeMaster::getDescription)
+            );
+        }
     }
 
-    @Bean
-    public FilterRegistrationBean<ContextRbacFilter> rbacFilterRegistration(ContextRbacFilter filter) {
-        FilterRegistrationBean<ContextRbacFilter> registration = new FilterRegistrationBean<>(filter);
-        registration.setEnabled(false); // Disable global chain
-        return registration;
+    @Component
+    @RequiredArgsConstructor
+    public static class Circle implements MasterExport<CircleMaster> {
+        private final CircleMasterRepository repo;
+
+        @Override public String type() { return "CIRCLE"; }
+        @Override public String sheet() { return "Circle Master"; }
+        @Override public String filePrefix() { return "Fincore_Circles"; }
+        @Override public List<CircleMaster> data() { return repo.findAll(); }
+
+        @Override
+        public List<Column<CircleMaster>> columns() {
+            return List.of(
+                    new Column<>("Circle Code", c -> c.circleCode),
+                    new Column<>("Circle Name", c -> c.circleName),
+                    new Column<>("Zone Code", c -> c.zoneCode),
+                    new Column<>("Created Date", c -> c.createdDate)
+            );
+        }
     }
 
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http
-                .csrf(AbstractHttpConfigurer::disable)                
-                .headers(headers -> headers
-                    .contentSecurityPolicy(csp -> csp
-                        .policyDirectives("default-src 'self'; object-src 'none'; frame-ancestors 'self';")))
-                .cors(cors -> cors.configurationSource(commonSecurityConfig.corsConfigurationSource()))
-                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(authz -> authz
-                        .requestMatchers("/actuator/**", "/api/auth/**", "/error", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
-                        .anyRequest().authenticated()
-                )
-                // Add Filters using the BEAN references (methods above)
-                .addFilterBefore(mdcLoggingFilter(), UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(contextRbacFilter(), MdcLoggingFilter.class);
+    @Component
+    @RequiredArgsConstructor
+    public static class Currency implements MasterExport<CurrencyMasterModel> {
+        private final CurrencyMasterRepository repo;
 
-        return http.build();
+        @Override public String type() { return "CURRENCY"; }
+        @Override public String sheet() { return "Currency Master"; }
+        @Override public String filePrefix() { return "Fincore_Currencies"; }
+        @Override public List<CurrencyMasterModel> data() { return (List<CurrencyMasterModel>) repo.findAll(); }
+
+        @Override
+        public List<Column<CurrencyMasterModel>> columns() {
+            return List.of(
+                    new Column<>("Currency Code", CurrencyMasterModel::getCurrencyCode),
+                    new Column<>("Currency Name", CurrencyMasterModel::getCurrencyName),
+                    new Column<>("Flag", c -> MasterExport.active(c.getFlag())),
+                    new Column<>("Currency Rate", CurrencyMasterModel::getCurrencyRate),
+                    new Column<>("Rate Date", CurrencyMasterModel::getRateDate),
+                    new Column<>("Created At", CurrencyMasterModel::getCreatedAt),
+                    new Column<>("Updated At", CurrencyMasterModel::getUpdatedAt)
+            );
+        }
     }
 }
+
+this is the existing startergy now for best practice i want to devide all staregy files seperately instead of having one so 
+in cgl staregy we need to map the AC classifictaion mapping like this 
+A	Asset
+L	Liability
+I	Income
+E	Expense
+M	Memo A/c
+
+
+
+and in branch startegy the field branch type will be A - Automatic 
+and 
+M - Manual
