@@ -1,176 +1,104 @@
-package com.tcs.fincore.CommonMasterService.repository;
+package com.tcs.fincore.CommonMasterService.config;
 
-import java.util.List;
-import java.util.Optional;
+import com.fincore.commonutilities.config.CommonSecurityConfig;
+import com.fincore.commonutilities.config.RedisConfig;
+import com.fincore.commonutilities.config.ResilienceConfig;
+import com.fincore.commonutilities.encryption.DatabaseEncryptionHibernateConfig;
+import com.fincore.commonutilities.jwt.JwtUtil;
+import com.fincore.commonutilities.logging.MdcLoggingFilter;
+import com.fincore.commonutilities.security.ContextRbacFilter;
+import com.fincore.commonutilities.security.DecryptRequestBodyAdvice;
+import com.fincore.commonutilities.util.AesEncryptionUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+/**
+ * Common Security Configuration.
+ * * Aligned with the "Distributed Gateway" architecture.
+ * It uses the ContextRbacFilter from Common Utilities to enforce:
+ * 1. Token Validity
+ * 2. Single Session (Redis check)
+ * 3. RBAC Permissions
+ * Enforces Centralised Mdc Logging Filter, RESILIENCE4J Retry and Circuit Breaker
+ */
+@Configuration
+@EnableWebSecurity
+@Import({
+        RedisConfig.class,
+        JwtUtil.class,
+        CommonSecurityConfig.class,
+        ResilienceConfig.class,
+        AesEncryptionUtil.class,
+        DecryptRequestBodyAdvice.class,
+        DatabaseEncryptionHibernateConfig.class
+})
+public class SecurityConfig {
 
-import com.tcs.fincore.CommonMasterService.model.BranchCodeNameOnly;
-import com.tcs.fincore.CommonMasterService.model.BranchMaster;
+    @Autowired
+    private StringRedisTemplate redisTemplate;
 
-public interface BranchMasterRepository
-                extends JpaRepository<BranchMaster, String>, JpaSpecificationExecutor<BranchMaster> {
+    @Autowired
+    private JwtUtil jwtUtil;
 
-        List<BranchCodeNameOnly> findTop100ByCodeContainingIgnoreCaseOrNameContainingIgnoreCase(
-                        String code,
-                        String name);
+    @Autowired
+    private CommonSecurityConfig commonSecurityConfig;
 
-        // @Query(value = "SELECT b.CODE as code, b.NAME as name FROM BRANCH_MASTER b "
-        // +
-        // "WHERE (:circleCode IS NULL OR b.CIRCLE_CODE = :circleCode) " +
-        // "AND (" +
-        // " (:code IS NULL AND :name IS NULL) " +
-        // " OR " +
-        // " (:code IS NOT NULL AND UPPER(b.CODE) LIKE UPPER(:code)) " +
-        // " OR " +
-        // " (:name IS NOT NULL AND UPPER(b.NAME) LIKE UPPER(:name))" +
-        // ")", nativeQuery = true)
-        // List<BranchCodeNameOnly> findBranches(
-        // @Param("code") String code,
-        // @Param("name") String name,
-        // @Param("circleCode") String circleCode,
-        // Pageable pageable);
+    // --- 1. Define Filters as Beans (Explicitly) ---
 
-        @Query(value = """
-                        SELECT b.CODE as code, b.NAME as name
-                        FROM BRANCH_MASTER b
-                        WHERE (
-                        :circleType IS NULL
-                        OR :circleType = 'ALL'
-                        OR (:circleType = 'FOREIGN' AND b.CIRCLE_CODE = '021')
-                        OR (:circleType = 'DOMESTIC' AND b.CIRCLE_CODE <> '021')
-                        OR (
-                        :circleType NOT IN ('ALL', 'DOMESTIC', 'FOREIGN')
-                        AND b.CIRCLE_CODE = :circleType
-                        )
-                        )
-                        AND (
-                        (:code IS NULL AND :name IS NULL)
-                        OR (:code IS NOT NULL AND UPPER(b.CODE) LIKE UPPER(:code))
-                        OR (:name IS NOT NULL AND UPPER(b.NAME) LIKE UPPER(:name))
-                        )
-                        """, nativeQuery = true)
-        List<BranchCodeNameOnly> findBranches(
-                        @Param("code") String code,
-                        @Param("name") String name,
-                        @Param("circleType") String circleType,
-                        Pageable pageable);
+    @Bean
+    public MdcLoggingFilter mdcLoggingFilter() {
+        return new MdcLoggingFilter(jwtUtil);
+    }
 
-        Page<BranchMaster> findAll(Pageable pageable);
+    @Bean
+    public ContextRbacFilter contextRbacFilter() {
+        return new ContextRbacFilter(redisTemplate, jwtUtil);
+    }
 
-        // Boolean findByCode(String branchCode);
+    // --- 2. Prevent Global Registration ---
+    // This stops "The Filter class ... does not have a registered order" error
 
-        @Query(nativeQuery = true, value = """
-                        SELECT * FROM BRANCH_MASTER WHERE CIRCLE_CODE =:circle_code
-                        """)
-        Page<BranchMaster> findByCircleCodes(@Param("circle_code") String circleCode, Pageable pageable);
+    @Bean
+    public FilterRegistrationBean<MdcLoggingFilter> mdcFilterRegistration(MdcLoggingFilter filter) {
+        FilterRegistrationBean<MdcLoggingFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false); // Disable global chain
+        return registration;
+    }
 
-        @Query("SELECT b.code, b.name FROM BranchMaster b")
-        List<Object[]> fetchBranches();
+    @Bean
+    public FilterRegistrationBean<ContextRbacFilter> rbacFilterRegistration(ContextRbacFilter filter) {
+        FilterRegistrationBean<ContextRbacFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false); // Disable global chain
+        return registration;
+    }
 
-        @Query(nativeQuery = true, value = """
-                        SELECT CODE FROM BRANCH_MASTER
-                        """)
-        List<String> findAllBranches();
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
+                .csrf(AbstractHttpConfigurer::disable)                
+                .headers(headers -> headers
+                    .contentSecurityPolicy(csp -> csp
+                        .policyDirectives("default-src 'self'; object-src 'none'; frame-ancestors 'self';")))
+                .cors(cors -> cors.configurationSource(commonSecurityConfig.corsConfigurationSource()))
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(authz -> authz
+                        .requestMatchers("/actuator/**", "/api/auth/**", "/error", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+                        .anyRequest().authenticated()
+                )
+                // Add Filters using the BEAN references (methods above)
+                .addFilterBefore(mdcLoggingFilter(), UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(contextRbacFilter(), MdcLoggingFilter.class);
 
-        @Query(nativeQuery = true, value = """
-                        SELECT * FROM BRANCH_MASTER b
-                        WHERE (
-                        :circleCode IS NULL OR b.CIRCLE_CODE = :circleCode) AND b.CODE = :branchCode
-                        """)
-        BranchMaster findByCode(@Param("circleCode") String circleCode, @Param("branchCode") String branchCode);
+        return http.build();
+    }
 }
-
-
-
-package com.tcs.fincore.CommonMasterService.model;
-
-import java.util.Date;
-
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-
-@Getter
-@Setter
-@Entity
-@AllArgsConstructor
-@NoArgsConstructor
-@Builder
-@Table(name = "BRANCH_MASTER")
-public class BranchMaster {
-	@Id
-	@Column(name = "CODE", nullable = false, length = 5, updatable = false)
-	private String code;
-
-	@Column(name = "NAME", nullable = false, length = 50)
-	private String name;
-
-	@Column(name = "CIRCLE_CODE", nullable = false, length = 5)
-	private String circleCode;
-
-	@Column(name = "STATE", nullable = false, length = 50)
-	private String state;
-
-	@Column(name = "CITY", nullable = true, length = 50)
-	private String city;
-
-	@Column(name = "ADDRESS", nullable = true, length = 50)
-	private String address;
-
-	@Column(name = "PINCODE", nullable = true, length = 6)
-	private String pinCode;
-
-	@Column(name = "PHONE_NUMBER", nullable = false, length = 12)
-	private String phoneNumber;
-
-	@Column(name = "EMAIL_ID", nullable = false, length = 50)
-	private String emailId;
-
-	@Column(name = "NMR_CODE", nullable = false, length = 50)
-	private String nmrCode;
-
-	@Column(name = "STATUS", nullable = false)
-	private Boolean status;
-
-	@Column(name = "OPEN_DATE", nullable = false, updatable = false)
-	private Date openDate;
-
-	@Column(name = "CLOSE_DATE")
-	private Date closeDate;
-
-	@Column(name = "MERGE_DATE")
-	private Date mergeDate;
-
-	@Column(name = "MERGED_WITH_BRANCH", length = 5)
-	private String mergedWithBranch;
-
-	@Column(name = "LAST_CHANGE_DATE")
-	private Date lastChangeDate;
-
-	@Column(name = "CPC_FLAG", nullable = false)
-	private Boolean cpcFlag;
-
-	@Column(name = "FOOD_CREDIT_FLAG", nullable = false)
-	private Boolean foodCreditFlag;
-
-	@Column(name = "CURR_CHEST_FLAG", nullable = false)
-	private Boolean currChestFlag;
-
-	@Column(name = "BRANCH_TYPE", length = 1)
-	private String branchType;
-}
-
-
-
