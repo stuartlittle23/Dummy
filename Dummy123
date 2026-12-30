@@ -147,3 +147,176 @@ ublic interface BranchMasterRepository
                         """)
         BranchMaster findByCode(@Param("circleCode") String circleCode, @Param("branchCode") String branchCode);
 }
+
+
+public class SegmentCodeMaster {
+    @Id
+    @Column(name = "SEGMENT_CODE", nullable = false, length = 4)
+    private String segmentCode;
+
+    @Column(name = "DESCRIPTION", nullable = false, length = 100)
+    private String description;
+}
+
+
+public class ZoneMaster {
+	
+	@Id
+    @Column(name = "ID")
+    private String id;
+
+    @Column(name = "ZONE_DESC")
+    private String description;
+	
+}
+
+
+public class StateMaster {
+
+    @Id
+    @Column(name = "STATE_CODE", nullable = false, length = 4)
+    private String stateCode;
+
+    @Column(name = "NAME", nullable = false, length = 20)
+    private String stateName;
+}
+
+
+
+
+public class CircleMaster {
+
+	@Id
+	@Column(name = "CIRCLE_CODE", nullable = false, length = 3)
+	public String circleCode;
+
+	@Column(name = "CIRCLE_NAME", nullable = false, length = 150)
+	public String circleName;
+
+	@Column(name = "ZONE_CODE", nullable = false, length = 3)
+	public String zoneCode;
+
+	@Column(name = "CREATED_DATE", insertable = false)
+	public Date createdDate;
+
+//	@Column(name = "BRANCH_CODE", length = 5)
+//	public String branchCode;
+//
+//	@Column(name = "SHORT_NAME", length = 10)
+//	public String shortName;
+
+}
+
+
+
+public class CGLMaster {
+    @Id
+    @Generated(event = EventType.INSERT)
+    @Column(name = "CGL_NUMBER", insertable = false, updatable = false)
+    private String cglNumber;
+
+    @Column(name = "COMP_1", nullable = false)
+    private String comp1;
+
+    @Column(name = "SEGMENT_CODE", nullable = false)
+    private String segmentCode;
+
+    @Column(name = "COMP_2", nullable = false)
+    private String comp2;
+
+    @Column(name = "DESCRIPTION", nullable = false, length = 100)
+    private String description;
+
+    @Column(name = "AC_CLASSIFICATION", nullable = false, length = 1)
+    private String acClassification;
+
+    @Column(name = "BAL_FWD", nullable = false)
+    private Integer balFwd = 0;
+
+    @Column(name = "DEF_BAL_TYPE", nullable = false, length = 1)
+    private String defBalType;
+
+    @Column(name = "STATUS", nullable = false)
+    private Integer status;
+
+    @ColumnDefault("SYSDATE")
+    @Generated(event = EventType.INSERT)
+    @Column(name = "OPEN_DATE", nullable = false, insertable = false, updatable = false)
+    private LocalDate openDate;
+
+    @Column(name = "CLOSE_DATE")
+    private LocalDate closeDate;
+
+    @Column(name = "BAL_COMPARE", nullable = false)
+    private Integer balCompare = 0;
+
+    @Column(name = "MANUAL_POSTING", nullable = false)
+    private Integer manualPosting = 0;
+}
+
+
+
+
+public class BranchMaster {
+	@Id
+	@Column(name = "CODE", nullable = false, length = 5, updatable = false)
+	private String code;
+
+	@Column(name = "NAME", nullable = false, length = 50)
+	private String name;
+
+	@Column(name = "CIRCLE_CODE", nullable = false, length = 5)
+	private String circleCode;
+
+	@Column(name = "STATE", nullable = false, length = 50)
+	private String state;
+
+	@Column(name = "CITY", nullable = true, length = 50)
+	private String city;
+
+	@Column(name = "ADDRESS", nullable = true, length = 50)
+	private String address;
+
+	@Column(name = "PINCODE", nullable = true, length = 6)
+	private String pinCode;
+
+	@Column(name = "PHONE_NUMBER", nullable = false, length = 12)
+	private String phoneNumber;
+
+	@Column(name = "EMAIL_ID", nullable = false, length = 50)
+	private String emailId;
+
+	@Column(name = "NMR_CODE", nullable = false, length = 50)
+	private String nmrCode;
+
+	@Column(name = "STATUS", nullable = false)
+	private Boolean status;
+
+	@Column(name = "OPEN_DATE", nullable = false, updatable = false)
+	private Date openDate;
+
+	@Column(name = "CLOSE_DATE")
+	private Date closeDate;
+
+	@Column(name = "MERGE_DATE")
+	private Date mergeDate;
+
+	@Column(name = "MERGED_WITH_BRANCH", length = 5)
+	private String mergedWithBranch;
+
+	@Column(name = "LAST_CHANGE_DATE")
+	private Date lastChangeDate;
+
+	@Column(name = "CPC_FLAG", nullable = false)
+	private Boolean cpcFlag;
+
+	@Column(name = "FOOD_CREDIT_FLAG", nullable = false)
+	private Boolean foodCreditFlag;
+
+	@Column(name = "CURR_CHEST_FLAG", nullable = false)
+	private Boolean currChestFlag;
+
+	@Column(name = "BRANCH_TYPE", length = 1)
+	private String branchType;
+}
+
