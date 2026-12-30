@@ -8,7 +8,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -23,11 +22,9 @@ public class MasterExportController {
 
     @GetMapping("/export")
     public ResponseEntity<byte[]> export(
-            @RequestParam(value = "requestType", required = false) String requestType,
-            @RequestHeader(value = "X-Request-Type", required = false) String headerType) {
+            @RequestHeader(value = "X-Request-Type", required = false) String requestType) {
 
-        String effectiveType = (requestType != null && !requestType.isBlank()) ? requestType : headerType;
-        MasterExportService.ExportFile file = service.export(effectiveType);
+        MasterExportService.ExportFile file = service.export(requestType);
 
         return ResponseEntity.ok()
                 .contentType(XLSX)
