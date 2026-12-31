@@ -1,5 +1,65 @@
-        String prefix = strategy.filePrefix() == null
-                ? "Fincore_Masters"
-                : strategy.filePrefix().trim();
-        String fileName = prefix + "_" + LocalDate.now().format(FILE_DATE) + ".xlsx";
-        
+before 
+
+package com.tcs.fincore.CommonMasterService.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import lombok.Data;
+
+@Data
+public class GlccValidationRequest {
+
+    @NotBlank(message = "GLCC cannot be blank")
+    @Pattern(
+        regexp = "^[0-9]{5}[A-Z]{3}[0-9]{10}$",
+        message = "Invalid format. Expected: 5 digits Branch, 3 Letters Currency, 10 digits CGL."
+    )
+    private String glcc;
+
+    @NotBlank(message = "Circle code cannot be blank")
+    private String circleCode;
+} 
+
+after 
+
+package com.tcs.fincore.CommonMasterService.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import lombok.Data;
+
+@Data
+public class GlccValidationRequest {
+
+    @NotBlank(message = "GLCC cannot be blank")
+    @Pattern(
+        regexp = "^[0-9]{5}[A-Z]{3}[0-9]{10}$",
+        message = "Invalid format. Expected: 5 digits Branch, 3 Letters Currency, 10 digits CGL."
+    )
+    private String glcc;
+
+    private String circleCode;
+}
+
+
+Still getting this issue
+
+{
+    "data": {
+        "valid": false,
+        "errors": [
+            "Circle code cannot be blank"
+        ],
+        "branchCode": null,
+        "branchName": null,
+        "currencyCode": null,
+        "currencyName": null,
+        "cglNumber": null,
+        "cglDescription": null,
+        "message": null
+    },
+    "message": "GLCC validated successfully",
+    "success": true,
+    "timestamp": "2026-12-31T10:50:12.492698400Z"
+}
+y
