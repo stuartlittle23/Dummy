@@ -1,34 +1,156 @@
-package com.tcs.fincore.CommonMasterService.Controller;
+package com.tcs.fincore.CommonMasterService.service;
 
-import com.tcs.fincore.CommonMasterService.service.MasterExportService;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import com.tcs.fincore.CommonMasterService.export.MasterExport;
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.stereotype.Service;
 
-@RestController
-@RequestMapping("/api/common-master/masters")
-public class MasterExportController {
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 
-    private static final MediaType XLSX =
-            MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+@Service
+public class MasterExportService {
 
-    private final MasterExportService service;
+    private static final DateTimeFormatter FILE_TS = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
+    private static final DateTimeFormatter BANNER_DATE = DateTimeFormatter.ofPattern("dd-MMM-yyyy", Locale.ENGLISH);
 
-    public MasterExportController(MasterExportService service) {
-        this.service = service;
+    private final Map<String, MasterExport<?>> strategies;
+
+    public MasterExportService(List<MasterExport<?>> strategyList) {
+        this.strategies = strategyList.stream()
+                .collect(Collectors.toMap(
+                        s -> s.type().trim().toUpperCase(Locale.ROOT),
+                        s -> s,
+                        (first, second) -> first
+                ));
     }
 
-    @GetMapping("/export")
-    public ResponseEntity<byte[]> export(
-            @RequestHeader(value = "X-Request-Type", required = false) String requestType) {
-        MasterExportService.ExportFile file = service.export(requestType);
-        return ResponseEntity.ok()
-                .contentType(XLSX)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file.fileName() + "\"")
-                .body(file.content());
+    public ExportFile export(String type) {
+        if (type == null || type.isBlank()) {
+            throw new IllegalArgumentException("Export type must not be blank");
+        }
+
+        String key = type.trim().toUpperCase(Locale.ROOT);
+        MasterExport<?> strategy = strategies.get(key);
+        if (strategy == null) {
+            throw new IllegalArgumentException("Unsupported export type: " + type);
+        }
+
+        byte[] content = buildWorkbook(strategy);
+        String fileName = strategy.filePrefix() + "_" + LocalDateTime.now().format(FILE_TS) + ".xlsx";
+        return new ExportFile(fileName, content);
     }
+
+    private <T> byte[] buildWorkbook(MasterExport<T> strategy) {
+        List<MasterExport.Column<T>> columns = strategy.columns();
+        List<T> rows = strategy.data();
+        int colCount = Math.max(columns.size(), 1);
+        int lastCol = colCount - 1;
+
+        String heading = buildBannerHeading(strategy.filePrefix(), LocalDate.now());
+
+        try (Workbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+
+            Sheet sheet = workbook.createSheet(strategy.sheet());
+
+            Font boldFont = workbook.createFont();
+            boldFont.setBold(true);
+
+            CellStyle bannerStyle = workbook.createCellStyle();
+            bannerStyle.setFont(boldFont);
+            bannerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            bannerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            bannerStyle.setAlignment(HorizontalAlignment.CENTER);
+            bannerStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+
+            CellStyle headerStyle = workbook.createCellStyle();
+            headerStyle.setFont(boldFont);
+            headerStyle.setFillForegroundColor(IndexedColors.LEMON_CHIFFON.getIndex());
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            headerStyle.setBorderBottom(BorderStyle.THIN);
+
+            CellStyle cellStyle = workbook.createCellStyle();
+            cellStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+
+            // Row 0: Centered heading across full table width
+            Row bannerRow = sheet.createRow(0);
+            bannerRow.setHeightInPoints(24);
+            for (int c = 0; c <= lastCol; c++) {
+                Cell cell = bannerRow.createCell(c);
+                cell.setCellStyle(bannerStyle);
+                if (c == 0) {
+                    cell.setCellValue(heading);
+                }
+            }
+            if (lastCol > 0) {
+                sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, lastCol));
+            }
+
+            // Row 1: Column headers
+            Row headerRow = sheet.createRow(1);
+            headerRow.setHeightInPoints(20);
+            for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
+                Cell cell = headerRow.createCell(colIdx);
+                cell.setCellValue(columns.get(colIdx).header());
+                cell.setCellStyle(headerStyle);
+            }
+
+            // Row 2+: Data rows
+            for (int rowIdx = 0; rowIdx < rows.size(); rowIdx++) {
+                T item = rows.get(rowIdx);
+                Row row = sheet.createRow(rowIdx + 2);
+                for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
+                    MasterExport.Column<T> col = columns.get(colIdx);
+                    Object value = col.extractor().apply(item);
+                    Cell cell = row.createCell(colIdx);
+                    cell.setCellValue(value == null ? "" : value.toString());
+                    cell.setCellStyle(cellStyle);
+                }
+            }
+
+            // Freeze header and banner rows
+            sheet.createFreezePane(0, 2);
+
+            // Auto-fit columns with padding
+            for (int colIdx = 0; colIdx < colCount; colIdx++) {
+                sheet.autoSizeColumn(colIdx);
+                int width = Math.min(sheet.getColumnWidth(colIdx) + 1024, 15000);
+                sheet.setColumnWidth(colIdx, width);
+            }
+
+            workbook.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to generate Excel for type: " + strategy.type(), e);
+        }
+    }
+
+    private String buildBannerHeading(String filePrefix, LocalDate date) {
+        String clean = filePrefix == null ? "Masters" : filePrefix.trim().replace('_', ' ');
+        if (clean.regionMatches(true, 0, "Fincore ", 0, 8)) {
+            clean = clean.substring(8).trim();
+        }
+        return "Fincore " + clean + " List as of " + date.format(BANNER_DATE);
+    }
+
+    public record ExportFile(String fileName, byte[] content) {}
 }
