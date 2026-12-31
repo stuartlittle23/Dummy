@@ -1,6 +1,88 @@
-@Builder.Default
-private String format = "zip";
+service":"ReportService","traceId":"2bcd00be-a12f-4d25-8563-4351d8c2410d","userId":"1015699","clientIp":"10.0.19.37","apiPath":"/api/reports/download-temp-reports","class":"o.s.security.web.FilterChainProxy","message":"Secured POST /api/reports/download-temp-reports","stack_trace":""}
+2026-12-31 12:52:53.201 INFO  [http-nio-9005-exec-9] c.f.R.c.ReportController: Received request to download temp report from HDFS for this criteria: ReportDownloadRequest(fileName=balance_compare_report, date=2026-12-28, branchCode=null, runId=44, format=null) 
+{"@timestamp":"2026-12-31T12:52:53.2013208+05:30","level":"INFO","service":"ReportService","traceId":"2bcd00be-a12f-4d25-8563-4351d8c2410d","userId":"1015699","clientIp":"10.0.19.37","apiPath":"/api/reports/download-temp-reports","class":"c.f.R.controller.ReportController","message":"Received request to download temp report from HDFS for this criteria: ReportDownloadRequest(fileName=balance_compare_report, date=2026-12-28, branchCode=null, runId=44, format=null)","stack_trace":""}
+2026-12-31 12:52:53.242 ERROR [http-nio-9005-exec-9] c.f.R.e.GlobalExceptionHandler: Illegal argument or state: Report format must not be blank 
+{"@timestamp":"2026-12-31T12:52:53.2427827+05:30","level":"ERROR","service":"ReportService","traceId":"2bcd00be-a12f-4d25-8563-4351d8c2410d","userId":"1015699","clientIp":"10.0.19.37","apiPath":"/api/reports/download-temp-reports","class":"c.f.R.exception.GlobalExceptionHandler","message":"Illegal argument or state: Report format must not be blank","stack_trace":""}
+2026-12-31 12:52:53.244 INFO  [http-nio-9005-exec-9] c.f.c.l.MdcLoggingFilter: API Execution Completed - Method: POST | URL: http://10.0.19.37:9005/api/reports/download-temp-reports | Status: 400 
+{"@timestamp":"2026-12-31T12:52:53.2447996+05:30","level":"INFO","service":"ReportService","traceId":"2bcd00be-a12f-4d25-8563-4351d8c2410d","userId":"1015699","clientIp":"10.0.19.37","apiPath":"/api/reports/download-temp-reports","class":"c.f.c.logging.MdcLoggingFilter","message":"API Execution Completed - Method: POST | URL: http://10.0.19.37:9005/api/reports/download-temp-reports | Status: 400","stack_trace":""}
 
-public void setFormat(String format) {
-    this.format = (format == null || format.isBlank()) ? "zip" : format;
+
+{
+    "runId": "44",
+    "fileName": "balance_compare_report",
+    "date": "2026-12-28",
+    "format" : null,
+    "branchCode" :null
+}{
+    "runId": "44",
+    "fileName": "balance_compare_report",
+    "date": "2026-12-28",
+    "format" : null,
+    "branchCode" :null
+}
+
+
+package com.fincore.ReportService.dto;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
+import org.springframework.format.annotation.DateTimeFormat;
+
+import java.time.LocalDate;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * DTO for the request body of the "download report" endpoint.
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class ReportDownloadRequest {
+    /**
+     * The unique name of the report.
+     * - @NotBlank: Ensures the string is not null and not just whitespace.
+     */
+    @NotBlank(message = "file name must not be blank")
+    private String fileName;
+
+    /**
+     * The date for which the report is requested.
+     * - @NotNull: Ensures the date field is present.
+     * - @DateTimeFormat: Ensures the string is in 'yyyy-MM-dd' format.
+     */
+    @NotNull(message = "date must not be null")
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+    private LocalDate date;
+
+    /**
+     * Optional branch code.
+     */
+    private String branchCode;
+
+    /**
+     * Optional report run id.
+     */
+    private String runId;
+
+    /**
+     * Requested download format.
+     *
+     * Supported values:
+     * zip, psv, xlsx, pdf
+     */
+    @Builder.Default
+    private String format = "zip";
+
+    public void setFormat(String format) {
+        this.format = (format == null || format.isBlank()) ? "zip" : format;
+}
 }
