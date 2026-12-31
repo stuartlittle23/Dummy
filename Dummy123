@@ -1,65 +1,34 @@
-before 
 
-package com.tcs.fincore.CommonMasterService.dto;
+	@Override
+	public GlccValidationResponse validateGlcc(
+			GlccValidationRequest dto) {
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
-import lombok.Data;
+		List<String> errors = new ArrayList<>();
 
-@Data
-public class GlccValidationRequest {
+		String glcc = dto.getGlcc();
 
-    @NotBlank(message = "GLCC cannot be blank")
-    @Pattern(
-        regexp = "^[0-9]{5}[A-Z]{3}[0-9]{10}$",
-        message = "Invalid format. Expected: 5 digits Branch, 3 Letters Currency, 10 digits CGL."
-    )
-    private String glcc;
+		if (glcc == null || glcc.trim().isEmpty()) {
+			return GlccValidationResponse.builder()
+					.valid(false)
+					.errors(List.of("GLCC cannot be blank"))
+					.build();
+		}
 
-    @NotBlank(message = "Circle code cannot be blank")
-    private String circleCode;
-} 
+		glcc = glcc.trim();
+		// Validate GLCC format
+		if (!glcc.matches("^[0-9]{5}[A-Z]{3}[0-9]{10}$")) {
+			return GlccValidationResponse.builder()
+					.valid(false)
+					.errors(List.of(
+							"Invalid format. Expected: 5 digits Branch, 3 Letters Currency, 10 digits CGL (e.g., 12345ABC1234567890)."))
+					.build();
+		}
 
-after 
+		String circleCode = dto.getCircleCode();
 
-package com.tcs.fincore.CommonMasterService.dto;
-
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
-import lombok.Data;
-
-@Data
-public class GlccValidationRequest {
-
-    @NotBlank(message = "GLCC cannot be blank")
-    @Pattern(
-        regexp = "^[0-9]{5}[A-Z]{3}[0-9]{10}$",
-        message = "Invalid format. Expected: 5 digits Branch, 3 Letters Currency, 10 digits CGL."
-    )
-    private String glcc;
-
-    private String circleCode;
-}
-
-
-Still getting this issue
-
-{
-    "data": {
-        "valid": false,
-        "errors": [
-            "Circle code cannot be blank"
-        ],
-        "branchCode": null,
-        "branchName": null,
-        "currencyCode": null,
-        "currencyName": null,
-        "cglNumber": null,
-        "cglDescription": null,
-        "message": null
-    },
-    "message": "GLCC validated successfully",
-    "success": true,
-    "timestamp": "2026-12-31T10:50:12.492698400Z"
-}
-y
+		if (circleCode == null || circleCode.trim().isEmpty()) {
+			return GlccValidationResponse.builder()
+					.valid(false)
+					.errors(List.of("Circle code cannot be blank"))
+					.build();
+		}
