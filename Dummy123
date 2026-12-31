@@ -1,70 +1,54 @@
-package com.tcs.fincore.CommonMasterService.export;
+package com.fincore.ReportService.dto;
 
-import com.tcs.fincore.CommonMasterService.model.CircleMaster;
-import com.tcs.fincore.CommonMasterService.model.ZoneMaster;
-import com.tcs.fincore.CommonMasterService.repository.CircleMasterRepository;
-import com.tcs.fincore.CommonMasterService.repository.ZoneMasterRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import org.springframework.format.annotation.DateTimeFormat;
 
-@Component
-@RequiredArgsConstructor
-public class CircleExportStrategy implements MasterExport<CircleMaster> {
+import java.time.LocalDate;
 
-    private final CircleMasterRepository repo;
-    private final ZoneMasterRepository zoneMasterRepository;
+import lombok.Data;
 
-    @Override
-    public String type() {
-        return "CIRCLE";
-    }
+/**
+ * DTO for the request body of the "download report" endpoint.
+ */
+@Data
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class ReportDownloadRequest {
+    /**
+     * The unique name of the report.
+     * - @NotBlank: Ensures the string is not null and not just whitespace.
+     */
+    @NotBlank(message = "file name must not be blank")
+    private String fileName;
 
-    @Override
-    public String sheet() {
-        return "Circle Master";
-    }
+    /**
+     * The date for which the report is requested.
+     * - @NotNull: Ensures the date field is present.
+     * - @DateTimeFormat: Ensures the string is in 'yyyy-MM-dd' format.
+     */
+    @NotNull(message = "date must not be null")
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+    private LocalDate date;
 
-    @Override
-    public String filePrefix() {
-        return "Fincore_Circles";
-    }
+    /**
+     * Optional branch code.
+     */
+    private String branchCode;
 
-    @Override
-    public List<CircleMaster> data() {
-        return repo.findAll();
-    }
+    /**
+     * Optional report run id.
+     */
+    private String runId;
 
-    @Override
-    public List<Column<CircleMaster>> columns() {
-        Map<String, String> zoneDescriptions = loadZoneDescriptions();
-
-        return List.of(
-                new Column<>("Circle Code", c -> c.circleCode),
-                new Column<>("Circle Name", c -> c.circleName),
-                new Column<>("Zone Code", c -> mapZone(c.zoneCode, zoneDescriptions)),
-                new Column<>("Created Date", c -> c.createdDate)
-        );
-    }
-
-    private Map<String, String> loadZoneDescriptions() {
-        Map<String, String> map = new HashMap<>();
-        for (ZoneMaster zone : zoneMasterRepository.findAll()) {
-            if (zone.getId() != null && zone.getDescription() != null) {
-                map.putIfAbsent(zone.getId().trim(), zone.getDescription().trim());
-            }
-        }
-        return map;
-    }
-
-    private String mapZone(String zoneCode, Map<String, String> zoneDescriptions) {
-        if (zoneCode == null || zoneCode.isBlank()) {
-            return "";
-        }
-        String code = zoneCode.trim();
-        return zoneDescriptions.getOrDefault(code, code);
-    }
+    /**
+     * Requested download format.
+     *
+     * Supported values:
+     * zip, psv, xlsx, pdf
+     */
+    @NotBlank(message = "Format must not be blank")
+    private String format;
 }
