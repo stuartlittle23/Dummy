@@ -1,3 +1,44 @@
+package com.tcs.fincore.CommonMasterService.export;
+
+import java.util.List;
+import java.util.function.Function;
+
+public interface MasterExport<T> {
+
+    String type();
+
+    String sheet();
+
+    String filePrefix();
+
+    List<Column<T>> columns();
+
+    List<T> data();
+
+    record Column<T>(String header, Function<T, Object> extractor) {}
+
+    static String active(Integer v) {
+        return v == null ? "" : v == 1 ? "Active" : "Inactive";
+    }
+
+    static String active(Boolean v) {
+        return v == null ? "" : v ? "Active" : "Inactive";
+    }
+
+    static String yesNo(Integer v) {
+        return v == null ? "" : v == 1 ? "Yes" : "No";
+    }
+
+    static String yesNo(Boolean v) {
+        return v == null ? "" : v ? "Yes" : "No";
+    }
+
+    static String incExc(Integer v) {
+        return v == null ? "" : v == 1 ? "Include" : "Exclude";
+    }
+}
+
+
 package com.tcs.fincore.CommonMasterService.service;
 
 import com.tcs.fincore.CommonMasterService.export.MasterExport;
@@ -68,7 +109,6 @@ public class MasterExportService {
 
             Sheet sheet = workbook.createSheet(strategy.sheet());
 
-            // Styles
             Font boldFont = workbook.createFont();
             boldFont.setBold(true);
 
@@ -95,7 +135,6 @@ public class MasterExportService {
             CellStyle cellStyle = workbook.createCellStyle();
             cellStyle.setVerticalAlignment(VerticalAlignment.CENTER);
 
-            // Row 0: Title + Downloaded date beside it
             Row bannerRow = sheet.createRow(0);
             bannerRow.setHeightInPoints(22);
 
@@ -115,7 +154,6 @@ public class MasterExportService {
             dateCell.setCellValue("Downloaded: " + downloadedAt);
             dateCell.setCellStyle(dateStyle);
 
-            // Row 1: Column headers
             Row headerRow = sheet.createRow(1);
             headerRow.setHeightInPoints(20);
             for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
@@ -124,19 +162,18 @@ public class MasterExportService {
                 cell.setCellStyle(headerStyle);
             }
 
-            // Row 2+: Data rows
             for (int rowIdx = 0; rowIdx < rows.size(); rowIdx++) {
                 T item = rows.get(rowIdx);
                 Row row = sheet.createRow(rowIdx + 2);
                 for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
-                    Object value = columns.get(colIdx).extractor().apply(item);
+                    MasterExport.Column<T> col = columns.get(colIdx);
+                    Object value = col.extractor().apply(item);
                     Cell cell = row.createCell(colIdx);
                     cell.setCellValue(value == null ? "" : value.toString());
                     cell.setCellStyle(cellStyle);
                 }
             }
 
-            // Auto-fit with slight padding (skip for huge exports if slow)
             int colCount = Math.max(columns.size(), lastCol + 1);
             for (int colIdx = 0; colIdx < colCount; colIdx++) {
                 sheet.autoSizeColumn(colIdx);
@@ -153,3 +190,5 @@ public class MasterExportService {
 
     public record ExportFile(String fileName, byte[] content) {}
 }
+
+
